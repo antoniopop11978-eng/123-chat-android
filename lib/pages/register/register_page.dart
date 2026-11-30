@@ -23,6 +23,7 @@ class _RegisterPageState extends State<RegisterPage> {
   final passwordController = TextEditingController();
   final password2Controller = TextEditingController();
   final codeController = TextEditingController();
+  final displayNameController = TextEditingController();
 
   String? usernameError;
   String? passwordError;
@@ -37,6 +38,7 @@ class _RegisterPageState extends State<RegisterPage> {
     passwordController.dispose();
     password2Controller.dispose();
     codeController.dispose();
+    displayNameController.dispose();
     super.dispose();
   }
 
@@ -182,7 +184,18 @@ class _RegisterPageState extends State<RegisterPage> {
         password: password,
         initialDeviceDisplayName: PlatformInfos.appDisplayName,
       );
-      if (mounted) context.go('/backup');
+      // Имя, которое видят друзья и по которому ищут.
+      final displayName = displayNameController.text.trim();
+      if (displayName.isNotEmpty) {
+        try {
+          await client.setProfileField(client.userID!, 'displayname', {
+            'displayname': displayName,
+          });
+        } catch (_) {
+          // не страшно: имя можно поменять потом в настройках
+        }
+      }
+      if (mounted) context.go('/rooms');
     } catch (e) {
       if (!mounted) return;
       setState(() => generalError = e.toString());
@@ -228,6 +241,20 @@ class _RegisterPageState extends State<RegisterPage> {
                   errorText: codeError,
                   errorStyle: const TextStyle(color: Colors.orange),
                   labelText: 'Код приглашения',
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: TextField(
+                readOnly: loading,
+                controller: displayNameController,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.person_outline),
+                  labelText: 'Ваше имя (его увидят друзья)',
                 ),
               ),
             ),
