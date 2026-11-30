@@ -60,6 +60,15 @@ class SignInViewModel extends ValueNotifier<SignInState> {
     final defaultHomeserverData = PublicHomeserverData(
       name: AppSettings.defaultHomeserver.value,
     );
+    if (!AppConfig.allowOtherHomeservers) {
+      value.selectedHomeserver = defaultHomeserverData;
+      value.publicHomeservers = AsyncSnapshot.withData(ConnectionState.done, [
+        defaultHomeserverData,
+      ]);
+      notifyListeners();
+      _filterHomeservers();
+      return;
+    }
     try {
       final client = await matrixService.getLoginClient();
       final response = await client.httpClient.get(AppConfig.homeserverList);
