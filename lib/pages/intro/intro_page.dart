@@ -17,6 +17,7 @@ class IntroPage extends StatelessWidget {
   final bool isLoading, hasPresetHomeserver;
   final String? loggingInToHomeserver, welcomeText;
   final VoidCallback login;
+  final VoidCallback? register;
 
   const IntroPage({
     required this.isLoading,
@@ -25,6 +26,7 @@ class IntroPage extends StatelessWidget {
     required this.hasPresetHomeserver,
     required this.welcomeText,
     required this.login,
+    this.register,
   });
 
   @override
@@ -164,6 +166,15 @@ class IntroPage extends StatelessWidget {
                                   onPressed: login,
                                   child: Text(L10n.of(context).signIn),
                                 ),
+                                if (hasPresetHomeserver && register != null) ...[
+                                  const SizedBox(height: 16),
+                                  OutlinedButton(
+                                    onPressed: register,
+                                    child: const Text(
+                                      'Регистрация по коду приглашения',
+                                    ),
+                                  ),
+                                ],
 
                                 if (!hasPresetHomeserver)
                                   TextButton(

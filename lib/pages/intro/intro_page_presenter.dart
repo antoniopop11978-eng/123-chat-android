@@ -113,6 +113,15 @@ class _IntroPagePresenterState extends State<IntroPagePresenter> {
     );
   }
 
+  void _register() {
+    connectToHomeserverFlow(
+      PublicHomeserverData(name: AppSettings.presetHomeserver.value),
+      context,
+      (snapshot) {},
+      true,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return IntroPage(
@@ -123,6 +132,7 @@ class _IntroPagePresenterState extends State<IntroPagePresenter> {
           ? null
           : AppSettings.welcomeText.value,
       login: _login,
+      register: _register,
     );
   }
 }

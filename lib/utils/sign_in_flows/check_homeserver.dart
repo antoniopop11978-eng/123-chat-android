@@ -68,7 +68,7 @@ Future<void> connectToHomeserverFlow(
         GoRouter.of(context).routeInformationProvider.value.uri.pathSegments,
       );
       if (pathSegments.last != 'home') pathSegments.removeLast();
-      pathSegments.add('login');
+      pathSegments.add(signUp ? 'register' : 'login');
       context.push('/${pathSegments.join('/')}', extra: client);
       setState(AsyncSnapshot.withData(ConnectionState.done, true));
       return;
