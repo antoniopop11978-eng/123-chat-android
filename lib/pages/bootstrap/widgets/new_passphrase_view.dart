@@ -17,9 +17,6 @@ class NewPassphraseView extends StatelessWidget {
     final theme = Theme.of(context);
     final canCreatePassphrase =
         viewModel.value.newPassphraseEqualsRepeatPassphrase &&
-        viewModel.value.newPassphraseNumbers &&
-        viewModel.value.newPassphraseSpecialCharacters &&
-        viewModel.value.newPassphraseUpperAndLowerCase &&
         viewModel.value.newPassphraseLongEnough;
 
     return ListView(
@@ -80,22 +77,7 @@ class NewPassphraseView extends StatelessWidget {
         const SizedBox(height: 16),
         _PassphraseCheckListTile(
           checked: viewModel.value.newPassphraseLongEnough,
-          label: L10n.of(context).passphraseLengthRequirement,
-        ),
-        const SizedBox(height: 16),
-        _PassphraseCheckListTile(
-          checked: viewModel.value.newPassphraseUpperAndLowerCase,
-          label: L10n.of(context).passphraseUpperAndLowerCaseRequirement,
-        ),
-        const SizedBox(height: 16),
-        _PassphraseCheckListTile(
-          checked: viewModel.value.newPassphraseSpecialCharacters,
-          label: L10n.of(context).passphraseSpecialCharactersRequirement,
-        ),
-        const SizedBox(height: 16),
-        _PassphraseCheckListTile(
-          checked: viewModel.value.newPassphraseNumbers,
-          label: L10n.of(context).passphraseNumberRequirement,
+          label: 'Не короче 6 символов',
         ),
       ],
     );

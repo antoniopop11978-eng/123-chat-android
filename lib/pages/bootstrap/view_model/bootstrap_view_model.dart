@@ -46,7 +46,7 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
     final passphrase = newPassphraseController.text;
     value.newPassphraseEqualsRepeatPassphrase =
         passphrase.isNotEmpty && passphrase == repeatPassphraseController.text;
-    value.newPassphraseLongEnough = passphrase.length >= 12;
+    value.newPassphraseLongEnough = passphrase.length >= 6;
     value.newPassphraseUpperAndLowerCase =
         passphrase.contains(RegExp(r'[A-Z]')) &&
         passphrase.contains(RegExp(r'[a-z]'));
