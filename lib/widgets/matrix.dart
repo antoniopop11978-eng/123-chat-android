@@ -11,11 +11,13 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
+import 'package:fluffychat/utils/notifications/android_sync_notification.dart';
 import 'package:fluffychat/utils/notifications/background_push.dart';
 import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
 import 'package:fluffychat/utils/notifications/push_helper.dart';
 import 'package:fluffychat/utils/notifications/show_local_notification.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/start_push_foreground_service.dart';
 import 'package:fluffychat/utils/uia_request_manager.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
@@ -298,6 +300,23 @@ class MatrixState extends State<Matrix> {
             setActiveClient: setActiveClient,
           ),
         );
+      });
+    }
+    if (PlatformInfos.isAndroid) {
+      // «Свои»: встроенные уведомления + постоянная фоновая служба
+      c.onSync.stream.first.then((_) {
+        onNotification[name] ??= c.onNotification.stream.listen(
+          (event) => showAndroidSyncNotification(
+            event,
+            // ignore: use_build_context_synchronously
+            context: context,
+            activeRoomId: activeRoomId,
+          ),
+        );
+        requestAndroidNotificationPermission();
+        if (!ForegroundServices.runningServices.contains('persistent')) {
+          ForegroundServices.startService('persistent');
+        }
       });
     }
     onReceipts[name] ??= c.onSync.stream.listen(

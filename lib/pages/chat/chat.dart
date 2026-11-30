@@ -479,8 +479,45 @@ class ChatController extends State<ChatPageWithRoom>
       setState(() {
         supportLiveKitCalls = true;
       });
+      await _allowCallsForAllMembers();
     } catch (e) {
       Logs().d('Unable to check MatrixRTC call support', e);
+    }
+  }
+
+  /// «Свои»: чтобы у всех участников чата была кнопка звонка, администратор
+  /// комнаты разрешает отправлять call.member всем (уровень прав 0).
+  Future<void> _allowCallsForAllMembers() async {
+    try {
+      if (room.hasPermissionForMatrixRtcCall) {
+        // у нас есть право; проверим, есть ли оно у остальных
+        final pl = room.getState(EventTypes.RoomPowerLevels)?.content;
+        final events = pl?['events'];
+        if (events is Map &&
+            events[MatrixRtcCallMember.eventType] == 0) {
+          return;
+        }
+        if (!room.canChangePowerLevel) return;
+      } else if (!room.canChangePowerLevel) {
+        return;
+      }
+      final content = Map<String, Object?>.from(
+        room.getState(EventTypes.RoomPowerLevels)?.content ?? {},
+      );
+      final events = Map<String, Object?>.from(
+        (content['events'] as Map?)?.cast<String, Object?>() ?? {},
+      );
+      if (events[MatrixRtcCallMember.eventType] == 0) return;
+      events[MatrixRtcCallMember.eventType] = 0;
+      content['events'] = events;
+      await room.client.setRoomStateWithKey(
+        room.id,
+        EventTypes.RoomPowerLevels,
+        '',
+        content,
+      );
+    } catch (e) {
+      Logs().d('Unable to allow calls for all members', e);
     }
   }
 

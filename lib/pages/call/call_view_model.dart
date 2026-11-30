@@ -482,6 +482,18 @@ class CallViewModel extends ValueNotifier<CallViewModelState> {
     LoopMode loopMode = .off,
   }) async {
     if (_audioPlayer.playing) await _audioPlayer.stop();
+    if (PlatformInfos.isAndroid) {
+      try {
+        await _audioPlayer.setAndroidAudioAttributes(
+          const AndroidAudioAttributes(
+            contentType: AndroidAudioContentType.speech,
+            usage: AndroidAudioUsage.voiceCommunication,
+          ),
+        );
+      } catch (e) {
+        Logs().w('Unable to set call sound attributes', e);
+      }
+    }
     await _audioPlayer.setAudioSource(audioSource);
     if (_audioPlayer.loopMode != loopMode) {
       await _audioPlayer.setLoopMode(loopMode);

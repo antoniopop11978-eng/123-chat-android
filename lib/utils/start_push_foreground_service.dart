@@ -67,9 +67,9 @@ abstract class ForegroundServices {
           return;
         }
         final result = await FlutterForegroundTask.startService(
-          serviceTypes: [ForegroundServiceTypes.shortService],
-          notificationTitle: 'FluffyChat',
-          notificationText: l10n.loadingMessages,
+          serviceTypes: [ForegroundServiceTypes.specialUse],
+          notificationTitle: 'Свои',
+          notificationText: 'Получаю сообщения',
           notificationIcon: NotificationIcon(metaDataName: 'ic_launcher'),
         );
         final started = result is ServiceRequestSuccess;
