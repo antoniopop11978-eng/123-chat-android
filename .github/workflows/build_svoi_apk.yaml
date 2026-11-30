@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build_apk:
     runs-on: ubuntu-latest
@@ -47,3 +50,13 @@ jobs:
         with:
           name: svoi-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Rename APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk Svoi.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Свои — сборка ${{ github.run_number }}
+          body: Скачай Svoi.apk и установи на Android. Сервер уже вшит, нужен только логин и пароль.
+          make_latest: true
+          files: Svoi.apk
