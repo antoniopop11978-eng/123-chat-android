@@ -21,6 +21,7 @@ import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
+import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
@@ -485,7 +486,7 @@ class CallViewModel extends ValueNotifier<CallViewModelState> {
     if (PlatformInfos.isAndroid) {
       try {
         await _audioPlayer.setAndroidAudioAttributes(
-          const AndroidAudioAttributes(
+          AndroidAudioAttributes(
             contentType: AndroidAudioContentType.speech,
             usage: AndroidAudioUsage.voiceCommunication,
           ),

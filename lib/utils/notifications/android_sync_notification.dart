@@ -4,10 +4,12 @@
 
 import 'dart:async';
 
+import 'package:audio_session/audio_session.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
-import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
+import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
+import 'package:fluffychat/utils/notifications/push_helper.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
 import 'package:fluffychat/widgets/incoming_call_dialog.dart';
 import 'package:flutter/widgets.dart';
@@ -45,7 +47,7 @@ Future<void> _ringInBackground(Event event) async {
   final player = _ringPlayer = AudioPlayer();
   try {
     await player.setAndroidAudioAttributes(
-      const AndroidAudioAttributes(
+      AndroidAudioAttributes(
         contentType: AndroidAudioContentType.sonification,
         usage: AndroidAudioUsage.notificationRingtone,
       ),
