@@ -12,6 +12,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/room_status_extension.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/string_color.dart';
@@ -589,6 +590,29 @@ class Message extends StatelessWidget {
                                       fontSize: 11,
                                       shadows: wallpaperTextShadow,
                                     ),
+                                  ),
+                                ],
+                                // «Свои»: галочки как в WhatsApp — одна «отправлено»,
+                                // две синие «прочитано».
+                                if (ownMessage && event.status.isSent) ...[
+                                  const SizedBox(width: 4),
+                                  Builder(
+                                    builder: (context) {
+                                      final seen = event.room
+                                          .getSeenByUsers(
+                                            timeline,
+                                            eventId: event.eventId,
+                                          )
+                                          .isNotEmpty;
+                                      return Icon(
+                                        seen ? Icons.done_all : Icons.done,
+                                        size: 15,
+                                        color: seen
+                                            ? Colors.lightBlueAccent
+                                            : eventStateTextColor,
+                                        shadows: wallpaperTextShadow,
+                                      );
+                                    },
                                   ),
                                 ],
                                 if (event.status == EventStatus.error) ...[

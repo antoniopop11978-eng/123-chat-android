@@ -438,7 +438,7 @@ class ChatListController extends State<ChatList>
           context,
         ).store.getString(_serverStoreNamespace);
         Matrix.of(context).backgroundPush?.setupPush(context);
-        UpdateNotifier.showUpdateDialog(context);
+        // «Свои»: окно «Обновление установлено» от FluffyChat (с Ko-fi) не нужно
         UpdateNotifier.showUpdateAvailableBanner(context);
       }
 

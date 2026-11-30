@@ -13,6 +13,7 @@ import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart'
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
@@ -26,6 +27,7 @@ abstract class UpdateNotifier {
   /// displays a banner with a download link. Only for Windows, as all other
   /// platforms get updated by their store or package manager.
   static Future<void> showUpdateAvailableBanner(BuildContext context) async {
+    if (PlatformInfos.isAndroid) return _showSvoiAndroidUpdateBanner(context);
     if (!PlatformInfos.isWindows || !AppSettings.checkForUpdates.value) return;
 
     final scaffoldMessenger = ScaffoldMessenger.of(context);
@@ -82,6 +84,72 @@ abstract class UpdateNotifier {
               scaffoldMessenger.hideCurrentMaterialBanner();
             },
             child: Text(l10n.download),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// «Свои»: проверяет наши выпуски на GitHub (теги build-N) и, если вышла
+  /// версия новее установленной, показывает баннер со ссылкой на APK.
+  /// Номер сборки в приложении = 4000 + N (см. build_svoi_apk.yaml).
+  static Future<void> _showSvoiAndroidUpdateBanner(BuildContext context) async {
+    const releasesApi =
+        'https://api.github.com/repos/antoniopop11978-eng/123-chat-android/releases/latest';
+    const apkUrl =
+        'https://github.com/antoniopop11978-eng/123-chat-android/releases/latest/download/Svoi.apk';
+
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+
+    // Не чаще раза в день
+    final today = DateTime.now().toIso8601String().split('T').first;
+    if (AppSettings.lastUpdateCheckDate.value == today) return;
+    await AppSettings.lastUpdateCheckDate.setItem(today);
+
+    final int latestRun;
+    try {
+      final response = await http
+          .get(
+            Uri.parse(releasesApi),
+            headers: {'Accept': 'application/vnd.github+json'},
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) return;
+      final release = jsonDecode(response.body) as Map<String, Object?>;
+      final tag = release['tag_name'] as String;
+      final match = RegExp(r'^build-(\d+)$').firstMatch(tag);
+      if (match == null) return;
+      latestRun = int.parse(match.group(1)!);
+    } catch (e, s) {
+      Logs().w('Unable to check for updates', e, s);
+      return;
+    }
+
+    final info = await PackageInfo.fromPlatform();
+    final currentRun = (int.tryParse(info.buildNumber) ?? 0) - 4000;
+    if (latestRun <= currentRun) return;
+
+    final store = await SharedPreferences.getInstance();
+    if (store.getInt('svoi_dismissed_update_run') == latestRun) return;
+
+    scaffoldMessenger.showMaterialBanner(
+      MaterialBanner(
+        leading: const Icon(Icons.system_update_outlined),
+        content: const Text('Вышла новая версия «Свои». Скачай и поставь поверх.'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              store.setInt('svoi_dismissed_update_run', latestRun);
+              scaffoldMessenger.hideCurrentMaterialBanner();
+            },
+            child: const Text('Позже'),
+          ),
+          TextButton(
+            onPressed: () {
+              launchUrlString(apkUrl, mode: LaunchMode.externalApplication);
+              scaffoldMessenger.hideCurrentMaterialBanner();
+            },
+            child: const Text('Скачать'),
           ),
         ],
       ),
