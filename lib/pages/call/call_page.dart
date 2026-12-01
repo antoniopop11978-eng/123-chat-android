@@ -416,6 +416,19 @@ class CallPage extends StatelessWidget {
                             : Icons.videocam_off_outlined,
                       ),
                     ),
+                    if (PlatformInfos.isMobile)
+                      IconButton(
+                        tooltip: 'Громкая связь',
+                        style: AudioManager.instance.isSpeakerOutputPreferred
+                            ? iconButtonStyleActive
+                            : iconButtonStyle,
+                        onPressed: viewModel.toggleSpeaker,
+                        icon: Icon(
+                          AudioManager.instance.isSpeakerOutputPreferred
+                              ? Icons.volume_up
+                              : Icons.volume_down_outlined,
+                        ),
+                      ),
                     if (!PlatformInfos.isMobile) // TODO: Fix on mobile?
                       IconButton(
                         tooltip: userIsScreensharing

@@ -437,13 +437,27 @@ class CallViewModel extends ValueNotifier<CallViewModelState> {
       await showFutureLoadingDialog(
         context: context,
         future: () async {
-          if (liveKitRoom.connectionState != lk.ConnectionState.disconnected) {
-            await liveKitRoom.disconnect();
+          // «Свои»: не ждём долго, если сервер медленно закрывает соединение
+          try {
+            if (liveKitRoom.connectionState !=
+                lk.ConnectionState.disconnected) {
+              await liveKitRoom.disconnect().timeout(
+                const Duration(seconds: 3),
+              );
+            }
+            await liveKitRoom.dispose().timeout(const Duration(seconds: 3));
+          } catch (e) {
+            Logs().w('Slow call disconnect, continue anyway', e);
           }
-          await liveKitRoom.dispose();
           value.room = null;
           if (room.ownMatrixRtcMembership != null) {
-            await room.leaveMatrixRtcCall();
+            try {
+              await room.leaveMatrixRtcCall().timeout(
+                const Duration(seconds: 5),
+              );
+            } catch (e) {
+              Logs().w('Slow leave call state, continue anyway', e);
+            }
           }
         },
       );
@@ -590,6 +604,13 @@ class CallViewModel extends ValueNotifier<CallViewModelState> {
     );
     if (source == null) return;
     await value.room?.setAudioInputDevice(source);
+  }
+
+  /// «Свои»: быстрое переключение громкой связи
+  Future<void> toggleSpeaker() async {
+    final preferred = lk.AudioManager.instance.isSpeakerOutputPreferred;
+    await lk.AudioManager.instance.setSpeakerOutputPreferred(!preferred);
+    notifyListeners();
   }
 
   Future<void> selectSpeaker(BuildContext context) async {

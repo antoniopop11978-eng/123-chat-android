@@ -18,6 +18,7 @@ class IntroPage extends StatelessWidget {
   final String? loggingInToHomeserver, welcomeText;
   final VoidCallback login;
   final VoidCallback? register;
+  final VoidCallback? loginByIp, loginByDomain;
 
   const IntroPage({
     required this.isLoading,
@@ -27,6 +28,8 @@ class IntroPage extends StatelessWidget {
     required this.welcomeText,
     required this.login,
     this.register,
+    this.loginByIp,
+    this.loginByDomain,
   });
 
   @override
@@ -47,6 +50,30 @@ class IntroPage extends StatelessWidget {
           PopupMenuButton(
             useRootNavigator: true,
             itemBuilder: (_) => [
+              if (loginByIp != null)
+                PopupMenuItem(
+                  onTap: isLoading ? null : loginByIp,
+                  child: const Row(
+                    mainAxisSize: .min,
+                    spacing: 12,
+                    children: [
+                      Icon(Icons.dns_outlined),
+                      Text('Войти по IP (мобильный интернет)'),
+                    ],
+                  ),
+                ),
+              if (loginByDomain != null)
+                PopupMenuItem(
+                  onTap: isLoading ? null : loginByDomain,
+                  child: const Row(
+                    mainAxisSize: .min,
+                    spacing: 12,
+                    children: [
+                      Icon(Icons.language_outlined),
+                      Text('Войти по домену (Wi-Fi)'),
+                    ],
+                  ),
+                ),
               PopupMenuItem(
                 onTap: isLoading ? null : () => restoreBackupFlow(context),
                 child: Row(

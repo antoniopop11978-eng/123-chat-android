@@ -113,6 +113,17 @@ class _IntroPagePresenterState extends State<IntroPagePresenter> {
     );
   }
 
+  Future<void> _loginWith(String homeserver) async {
+    await AppSettings.presetHomeserver.setItem(homeserver);
+    await AppSettings.defaultHomeserver.setItem(homeserver);
+    if (!mounted) return;
+    _login();
+  }
+
+  void _loginByIp() => _loginWith('http://89.179.73.40:8080');
+
+  void _loginByDomain() => _loginWith('https://123-chat.ru:18443');
+
   void _register() {
     connectToHomeserverFlow(
       PublicHomeserverData(name: AppSettings.presetHomeserver.value),
@@ -133,6 +144,8 @@ class _IntroPagePresenterState extends State<IntroPagePresenter> {
           : AppSettings.welcomeText.value,
       login: _login,
       register: _register,
+      loginByIp: _loginByIp,
+      loginByDomain: _loginByDomain,
     );
   }
 }
