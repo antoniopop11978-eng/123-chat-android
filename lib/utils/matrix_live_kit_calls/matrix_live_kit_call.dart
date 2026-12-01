@@ -14,7 +14,20 @@ import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call_memb
 import 'package:matrix/matrix.dart' hide Result;
 
 extension MatrixRtcClientExtension on Client {
+  /// «Свои»: если вход выполнен по открытому адресу (http://IP:порт),
+  /// звонки тоже идут через этот адрес.
+  Uri? get cleartextBase {
+    final hs = homeserver;
+    if (hs == null || hs.scheme != 'http') return null;
+    return hs;
+  }
+
   Future<List<String>> getLiveKitServiceUrls() async {
+    final base = cleartextBase;
+    if (base != null) {
+      final port = base.hasPort ? ':${base.port}' : '';
+      return ['http://${base.host}$port/livekit/jwt'];
+    }
     final wellKnown = await getWellknown();
 
     final rtcTransportsResult = await Result.capture(
@@ -307,7 +320,11 @@ extension MatrixRtcRoomExtension on Room {
       {},
     );
 
-    for (final url in urls) {
+    final cleartext = client.cleartextBase;
+    final authUrls = cleartext == null
+        ? urls
+        : await client.getLiveKitServiceUrls();
+    for (final url in authUrls) {
       try {
         Logs().d(
           '[Join MatrixRtc Call] (4/5) Try authenticate to LiveKit instance $url...',
@@ -327,7 +344,15 @@ extension MatrixRtcRoomExtension on Room {
         final json =
             jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, Object?>;
         Logs().d('Use SFU', url);
-        return MatrixRtcCredentials.fromJson(json);
+        final credentials = MatrixRtcCredentials.fromJson(json);
+        if (cleartext != null) {
+          final port = cleartext.hasPort ? ':${cleartext.port}' : '';
+          return MatrixRtcCredentials(
+            url: 'ws://${cleartext.host}$port/livekit/sfu',
+            jwt: credentials.jwt,
+          );
+        }
+        return credentials;
       } catch (e) {
         Logs().v(
           '[Join MatrixRtc Call] (4/4) Unable to authenticate to $url',
