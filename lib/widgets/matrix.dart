@@ -411,7 +411,8 @@ class MatrixState extends State<Matrix> {
           ? null
           : PresenceType.unavailable;
       if (PlatformInfos.isMobile) {
-        client.backgroundSync = foreground;
+        // «Свои»: на Android держим синхронизацию и в фоне (работает служба)
+        client.backgroundSync = foreground || PlatformInfos.isAndroid;
         client.requestHistoryOnLimitedTimeline = !foreground;
         Logs().v('Set background sync to', foreground);
       }
