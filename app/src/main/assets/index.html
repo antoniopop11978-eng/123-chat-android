@@ -235,8 +235,14 @@ function frame(dt){
    g.fillStyle=fg;g.fillRect(780,20,360,100);g.restore();
    g.strokeStyle='#26c6ff';g.lineWidth=2;g.globalAlpha=0.5;g.beginPath();g.moveTo(915,108);g.lineTo(1005,108);g.stroke();g.globalAlpha=1;}
   // низ центра
-  bar(640,650,280,10,S.fuel,S.fuel<0.15?C.warn:C.accent,'⛽',Math.round(S.fuel*52)+' л');
-  const tv=(S.temp-50)/80;bar(1000,650,280,10,tv,S.temp>110?C.warn:C.ok,'🌡',Math.round(S.temp)+'°C');
+  // топливо и температура — просто цифры со значками
+  {g.textAlign='center';g.font='30px system-ui';g.fillStyle='#7f93a8';
+   g.fillText('⛽',760,652);g.fillText('🌡',1120,652);
+   const fl=S.fuelL!=null?S.fuelL:S.fuel*52;
+   g.font='bold 40px system-ui';g.textAlign='left';
+   g.fillStyle=S.fuel<0.15?C.warn:'#fff';g.fillText(Math.round(fl)+' л',790,655);
+   g.fillStyle=S.temp>110?C.warn:(S.temp<60?'#26c6ff':'#fff');g.fillText(Math.round(S.temp)+'°C',1150,655);}
+
   g.textAlign='center';g.fillStyle='#7f93a8';g.font='22px system-ui';
   const now=new Date(),amb=(S.ambient!=null?S.ambient:12);
   g.fillText(now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'    '+(amb>0?'+':'')+amb+'°C    ODO '+Math.floor(S.odo).toLocaleString('ru-RU')+' км',960,700);
