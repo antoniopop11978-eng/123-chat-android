@@ -2,7 +2,7 @@ name: Build Kaptur Dash APK
 
 on:
   push:
-    branches: [kaptur-dash]
+    branches: [kaptur-dash-web]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: kaptur-dash-v0.1.${{ github.run_number }}
+          tag_name: kaptur-dash-web-v0.1.${{ github.run_number }}
           name: Приборка Kaptur v0.1.${{ github.run_number }}
           files: kaptur-dash.apk
           body: APK приборки (WebView + ELM327 Bluetooth). Скачай kaptur-dash.apk ниже и установи.
