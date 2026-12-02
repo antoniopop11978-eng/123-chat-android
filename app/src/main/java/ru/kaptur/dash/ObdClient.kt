@@ -16,6 +16,8 @@ object CarData {
     @Volatile var fuel: Float? = null    // %
     @Volatile var voltage: Float? = null // В
     @Volatile var status = "Нет подключения"
+    /** Передача (P/R/N/D). null — пока не знаем, показываем по скорости. Заполним после лога CAN. */
+    @Volatile var gear: String? = null
 }
 
 /**

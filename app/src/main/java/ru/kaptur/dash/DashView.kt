@@ -35,7 +35,7 @@ class DashView(context: Context) : View(context) {
     private val tan = FloatArray(2)
 
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.argb(255, 70, 78, 88); strokeJoin = Paint.Join.ROUND
+        style = Paint.Style.STROKE; color = Color.argb(255, 38, 44, 54); strokeJoin = Paint.Join.ROUND
     }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
@@ -66,8 +66,8 @@ class DashView(context: Context) : View(context) {
         setBackgroundColor(Color.BLACK)
     }
 
-    private val accent get() = if (mode == Mode.SPORT) Color.rgb(255, 70, 40) else Color.rgb(90, 170, 255)
-    private val accent2 get() = if (mode == Mode.SPORT) Color.rgb(255, 150, 40) else Color.rgb(200, 230, 255)
+    private val accent get() = if (mode == Mode.SPORT) Color.rgb(255, 40, 20) else Color.rgb(0, 150, 255)
+    private val accent2 get() = if (mode == Mode.SPORT) Color.rgb(255, 170, 30) else Color.rgb(120, 220, 255)
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         // Угловатая «шестигранная» шкала, как у BMW. Координаты в долях экрана.
@@ -84,12 +84,12 @@ class DashView(context: Context) : View(context) {
         rightMeasure.setPath(rightPath, false)
 
         val s = h / 100f
-        track.strokeWidth = 0.5f * s
-        glow.strokeWidth = 3.2f * s
-        glow.maskFilter = BlurMaskFilter(2.5f * s, BlurMaskFilter.Blur.NORMAL)
-        bar.strokeWidth = 1.2f * s
-        tick.strokeWidth = 0.35f * s
-        label.textSize = 4.2f * s
+        track.strokeWidth = 2.2f * s
+        glow.strokeWidth = 7f * s
+        glow.maskFilter = BlurMaskFilter(3.5f * s, BlurMaskFilter.Blur.NORMAL)
+        bar.strokeWidth = 3.6f * s
+        tick.strokeWidth = 0.6f * s
+        label.textSize = 5.4f * s
         line.strokeWidth = 0.25f * s
     }
 
@@ -117,8 +117,13 @@ class DashView(context: Context) : View(context) {
         c.drawText(String.format(Locale.US, "%.1f", shownRpm / 1000f), w * 0.73f, h * 0.55f, big)
         c.drawText("1/min ×1000", w * 0.73f, h * 0.62f, small)
         small.color = accent2
-        small.textSize = 5f * s
-        c.drawText(if (mode == Mode.SPORT) "SPORT" else "COMFORT", w * 0.73f, h * 0.38f, small)
+        small.textSize = 4.5f * s
+        c.drawText(if (mode == Mode.SPORT) "SPORT" else "COMFORT", w * 0.66f, h * 0.30f, small)
+        val gear = CarData.gear ?: if (CarData.speed > 2f) "D" else "N"
+        big.textSize = 14f * s
+        big.color = if (gear == "R") Color.rgb(255, 60, 60) else accent2
+        c.drawText(gear, w * 0.80f, h * 0.34f, big)
+        big.color = Color.WHITE
         small.color = Color.argb(255, 150, 160, 170)
         c.drawLine(w * 0.63f, h * 0.67f, w * 0.83f, h * 0.67f, line)
 
@@ -165,7 +170,7 @@ class DashView(context: Context) : View(context) {
         // Заполнение со свечением
         if (f > 0.002f) {
             seg.reset(); m.getSegment(0f, len * f, seg, true)
-            glow.color = accent; glow.alpha = 170; c.drawPath(seg, glow)
+            glow.color = accent; glow.alpha = 255; c.drawPath(seg, glow)
             bar.color = accent2; c.drawPath(seg, bar)
         }
 
@@ -191,9 +196,9 @@ class DashView(context: Context) : View(context) {
         glow.color = accent; glow.alpha = 255
         c.drawLine(pos[0] - nx * 1.5f * s, pos[1] - ny * 1.5f * s, pos[0] + nx * 9f * s, pos[1] + ny * 9f * s, glow)
         tick.alpha = 255
-        tick.strokeWidth = 0.8f * s
+        tick.strokeWidth = 1.2f * s
         c.drawLine(pos[0] - nx * 1.5f * s, pos[1] - ny * 1.5f * s, pos[0] + nx * 9f * s, pos[1] + ny * 9f * s, tick)
-        tick.strokeWidth = 0.35f * s
+        tick.strokeWidth = 0.6f * s
     }
 
     private fun drawMiniBar(
@@ -209,7 +214,7 @@ class DashView(context: Context) : View(context) {
         small.color = Color.argb(255, 150, 160, 170)
         small.textAlign = Paint.Align.CENTER
 
-        val top = y + 2f * s; val bh = 1.4f * s
+        val top = y + 2f * s; val bh = 2.4f * s
         fill.color = Color.argb(255, 40, 46, 54)
         c.drawRoundRect(x, top, x + w, top + bh, bh / 2, bh / 2, fill)
         fill.color = color
