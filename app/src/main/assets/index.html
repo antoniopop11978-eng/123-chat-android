@@ -240,8 +240,8 @@ function frame(dt){
    g.fillText('⛽',760,652);g.fillText('🌡',1120,652);
    const fl=S.fuelL!=null?S.fuelL:S.fuel*52;
    g.font='bold 40px system-ui';g.textAlign='left';
-   g.fillStyle=S.fuel<0.15?C.warn:'#fff';g.fillText(Math.round(fl)+' л',790,655);
-   g.fillStyle=S.temp>110?C.warn:(S.temp<60?'#26c6ff':'#fff');g.fillText(Math.round(S.temp)+'°C',1150,655);}
+   g.fillStyle=S.fuel<1/3?C.warn:(S.fuel<2/3?C.amber:C.ok);g.fillText(Math.round(fl)+' л',790,655);
+   g.fillStyle=S.temp<60?'#26c6ff':(S.temp<95?C.ok:C.warn);g.fillText(Math.round(S.temp)+'°C',1150,655);}
 
   g.textAlign='center';g.fillStyle='#7f93a8';g.font='22px system-ui';
   const now=new Date(),amb=(S.ambient!=null?S.ambient:12);
