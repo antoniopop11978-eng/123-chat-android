@@ -5,19 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Приборка Kaptur</title>
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,Segoe UI,Roboto,sans-serif}
-  #wrap{position:absolute;left:50%;top:50%;width:1920px;height:720px;transform-origin:center;}
+  html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden;font-family:system-ui,Segoe UI,Roboto,sans-serif}
+  body{display:flex;align-items:center;justify-content:center}
   canvas{display:block}
   #hint{position:fixed;bottom:6px;left:0;right:0;text-align:center;color:#555;font-size:12px}
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="c" width="1920" height="720"></canvas></div>
-<div id="hint">Демо: машина едет сама. Управление: ↑ газ · ↓ тормоз · ← → поворотники · L ближний · H дальний · P R N D — селектор · Пробел — авто/ручной</div>
+<canvas id="c" width="1920" height="720"></canvas>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d'),W=1920,H=720;
-function fit(){const s=Math.min(innerWidth/W,innerHeight/H);document.getElementById('wrap').style.transform=`translate(-50%,-50%) scale(${s})`;}
-addEventListener('resize',fit);fit();
+function fit(){const w=document.documentElement.clientWidth||innerWidth,h=document.documentElement.clientHeight||innerHeight;if(!w||!h)return;const s=Math.min(w/W,h/H);cv.style.width=Math.floor(W*s)+'px';cv.style.height=Math.floor(H*s)+'px';}
+addEventListener('resize',fit);addEventListener('load',fit);fit();setInterval(fit,1000);
 
 // ---- состояние (сюда потом пойдут данные из CAN) ----
 const S={speed:0,rpm:800,gear:'N',fuel:0.6,temp:88,left:false,right:false,brake:false,door:false,belt:true,odo:48231,auto:true,low:true,high:false,sel:'D'};
@@ -236,8 +235,8 @@ function frame(dt){
   bar(640,650,280,10,S.fuel,S.fuel<0.15?C.warn:C.accent,'⛽',Math.round(S.fuel*52)+' л');
   const tv=(S.temp-50)/80;bar(1000,650,280,10,tv,S.temp>110?C.warn:C.ok,'🌡',Math.round(S.temp)+'°C');
   g.textAlign='center';g.fillStyle='#7f93a8';g.font='22px system-ui';
-  g.fillText('ODO '+Math.floor(S.odo).toLocaleString('ru-RU')+' км',960,700);
-  const now=new Date();g.fillText(now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'   +12°C',960,620);
+  const now=new Date(),amb=(S.ambient!=null?S.ambient:12);
+  g.fillText(now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'    '+(amb>0?'+':'')+amb+'°C    ODO '+Math.floor(S.odo).toLocaleString('ru-RU')+' км',960,700);
   // значки света
   g.textAlign='center';g.font='bold 30px system-ui';
   g.fillStyle=S.low?C.ok:'#123';g.fillText('≡D',1120,85);
