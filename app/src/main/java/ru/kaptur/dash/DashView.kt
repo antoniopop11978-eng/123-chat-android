@@ -18,6 +18,9 @@ class DashView(context: Context) : View(context) {
     var mode = Mode.COMFORT
         set(v) { field = v; invalidate() }
 
+    /** Объём бака Kaptur, л. Литры = % датчика × объём (примерно, ±2–3 л). */
+    private val TANK_LITERS = 52f
+
     private val maxSpeed = 240f
     private val maxRpm = 7000f
     private val redRpm = 6000f
@@ -137,7 +140,7 @@ class DashView(context: Context) : View(context) {
         val cw = w * 0.16f
         val cx0 = w * 0.5f - cw / 2
         drawMiniBar(c, cx0, h * 0.40f, cw, "ТОПЛИВО",
-            CarData.fuel?.let { "${it.roundToInt()} %" } ?: "—", (CarData.fuel ?: 0f) / 100f, accent2, s)
+            CarData.fuel?.let { "${(it / 100f * TANK_LITERS).roundToInt()} л" } ?: "—", (CarData.fuel ?: 0f) / 100f, accent2, s)
         val temp = CarData.coolant
         val tempFrac = ((temp ?: 40f) - 40f) / 90f // 40..130 °C
         drawMiniBar(c, cx0, h * 0.56f, cw, "ТЕМП. ОЖ",
