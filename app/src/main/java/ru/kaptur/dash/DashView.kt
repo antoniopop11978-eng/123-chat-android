@@ -119,7 +119,8 @@ class DashView(context: Context) : View(context) {
         small.color = accent2
         small.textSize = 4.5f * s
         c.drawText(if (mode == Mode.SPORT) "SPORT" else "COMFORT", w * 0.66f, h * 0.30f, small)
-        val gear = CarData.gear ?: if (CarData.speed > 2f) "D" else "N"
+        // Реальные (не сглаженные) значения — чтобы передача не «плыла» вместе с анимацией
+        val gear = VirtualGear.label(CarData.speed, CarData.rpm)
         big.textSize = 14f * s
         big.color = if (gear == "R") Color.rgb(255, 60, 60) else accent2
         c.drawText(gear, w * 0.80f, h * 0.34f, big)
