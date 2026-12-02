@@ -15,6 +15,8 @@ object CarData {
     @Volatile var coolant: Float? = null // °C
     @Volatile var fuel: Float? = null    // %
     @Volatile var voltage: Float? = null // В
+    @Volatile var load: Float? = null    // нагрузка двигателя, %
+    @Volatile var throttle: Float? = null // дроссель, %
     @Volatile var status = "Нет подключения"
     /** Передача (P/R/N/D). null — пока не знаем, показываем по скорости. Заполним после лога CAN. */
     @Volatile var gear: String? = null
@@ -66,6 +68,10 @@ class ObdClient(private val address: String) {
                 while (running) {
                     query(out, inp, "0D")?.let { CarData.speed = it[0].toFloat() }
                     query(out, inp, "0C")?.let { if (it.size >= 2) CarData.rpm = (it[0] * 256 + it[1]) / 4f }
+                    if (tick % 2 == 0) {
+                        query(out, inp, "04")?.let { CarData.load = it[0] * 100f / 255f }
+                        query(out, inp, "11")?.let { CarData.throttle = it[0] * 100f / 255f }
+                    }
                     // Медленные параметры раз в ~10 циклов
                     if (tick % 10 == 0) {
                         query(out, inp, "05")?.let { CarData.coolant = it[0] - 40f }
@@ -141,6 +147,8 @@ class DemoSource {
                 CarData.coolant = 88f + (sin(t / 10) * 2).toFloat()
                 CarData.fuel = 62f
                 CarData.voltage = 14.1f
+                CarData.load = (20 + 60 * gearPhase).toFloat()
+                CarData.throttle = (10 + 50 * gearPhase).toFloat()
                 Thread.sleep(50)
             }
         }.apply { isDaemon = true; start() }
