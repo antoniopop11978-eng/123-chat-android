@@ -7,9 +7,9 @@ import kotlin.math.ln
  * Виртуальная передача вариатора в режиме D.
  *
  * Считаем k = обороты / скорость (об/мин на 1 км/ч). Чем больше k, тем «ниже» передача.
- * Диапазон k делим на 7 ступеней по геометрической прогрессии (как у ступенчатой коробки).
+ * Диапазон k делим на 6 ступеней по геометрической прогрессии (как у ступенчатой коробки).
  *
- * Пример: 20 км/ч при 2200 об/мин → k=110 → 1-я; 100 км/ч при 1800 → k=18 → 7-я.
+ * Пример: 20 км/ч при 2200 об/мин → k=110 → 1-я; 100 км/ч при 1800 → k=18 → 6-я.
  * Константы K_LOW / K_HIGH подбираются по реальной машине (см. калибровку в README).
  */
 object VirtualGear {
@@ -17,7 +17,7 @@ object VirtualGear {
     var K_LOW = 110f
     /** k на самой «длинной» передаче (трасса). */
     var K_HIGH = 17f
-    const val STEPS = 7
+    const val STEPS = 6
 
     private const val MIN_SPEED = 4f      // ниже — стоим, передачу не считаем
     private const val MIN_RPM = 600f
@@ -28,7 +28,7 @@ object VirtualGear {
     private var candidate = 0
     private var candidateSince = 0L
 
-    /** Номер передачи 1..7, 0 — стоим/непонятно. */
+    /** Номер передачи 1..6, 0 — стоим/непонятно. */
     fun update(speed: Float, rpm: Float, now: Long = System.currentTimeMillis()): Int {
         if (speed < MIN_SPEED || rpm < MIN_RPM) {
             current = 0; candidate = 0; smoothK = 0f
