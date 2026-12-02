@@ -334,9 +334,8 @@ class CallViewModel extends ValueNotifier<CallViewModelState> {
           room.getActiveMatrixRtcMembers().firstOrNull?.callIntent ??
           (value.localVideoTrack?.muted == false ? .video : .voice);
       if (PlatformInfos.isMobile) {
-        await lk.AudioManager.instance.setSpeakerOutputPreferred(
-          intent == .video,
-        );
+        speakerOn = intent == .video;
+        await lk.AudioManager.instance.setSpeakerOutputPreferred(speakerOn);
       }
 
       timeline = await room.getTimeline(onInsert: _onNewTimelineEvent);
@@ -607,9 +606,21 @@ class CallViewModel extends ValueNotifier<CallViewModelState> {
   }
 
   /// «Свои»: быстрое переключение громкой связи
+  bool speakerOn = false;
+
   Future<void> toggleSpeaker() async {
-    final preferred = lk.AudioManager.instance.isSpeakerOutputPreferred;
-    await lk.AudioManager.instance.setSpeakerOutputPreferred(!preferred);
+    speakerOn = !speakerOn;
+    try {
+      await lk.AudioManager.instance.setSpeakerOutputPreferred(speakerOn);
+    } catch (e) {
+      Logs().w('Unable to set preferred speaker output', e);
+    }
+    try {
+      // На Android включаем динамик напрямую, это надёжнее
+      await lk.Hardware.instance.setSpeakerphoneOn(speakerOn);
+    } catch (e) {
+      Logs().w('Unable to set speakerphone', e);
+    }
     notifyListeners();
   }
 

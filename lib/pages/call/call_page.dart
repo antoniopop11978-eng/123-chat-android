@@ -419,12 +419,12 @@ class CallPage extends StatelessWidget {
                     if (PlatformInfos.isMobile)
                       IconButton(
                         tooltip: 'Громкая связь',
-                        style: AudioManager.instance.isSpeakerOutputPreferred
+                        style: viewModel.speakerOn
                             ? iconButtonStyleActive
                             : iconButtonStyle,
                         onPressed: viewModel.toggleSpeaker,
                         icon: Icon(
-                          AudioManager.instance.isSpeakerOutputPreferred
+                          viewModel.speakerOn
                               ? Icons.volume_up
                               : Icons.volume_down_outlined,
                         ),
