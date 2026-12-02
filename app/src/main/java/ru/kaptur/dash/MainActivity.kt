@@ -1,0 +1,135 @@
+package ru.kaptur.dash
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothSocket
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
+import android.webkit.WebView
+import org.json.JSONObject
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.UUID
+import kotlin.concurrent.thread
+
+/**
+ * Приборка: WebView с index.html + чтение ELM327 по Bluetooth.
+ * Только ЧТЕНИЕ: шлём стандартные OBD-запросы режима 01.
+ * ELM должен быть сопряжён в настройках Bluetooth (имя содержит OBD / ELM / V-LINK / Vgate).
+ */
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    @Volatile private var running = true
+    private val spp: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+
+    private val tankL = 52.0
+    private val fuelHist = ArrayDeque<Pair<Long, Double>>()
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+        setContentView(web)
+        web.loadUrl("file:///android_asset/index.html")
+
+        if (Build.VERSION.SDK_INT >= 31 &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1)
+        } else startObd()
+    }
+
+    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
+        if (r.isNotEmpty() && r[0] == PackageManager.PERMISSION_GRANTED) startObd()
+        else status("нет разрешения Bluetooth")
+    }
+
+    override fun onDestroy() { running = false; super.onDestroy() }
+
+    private fun status(t: String) = runOnUiThread {
+        web.evaluateJavascript("window.dashStatus && window.dashStatus(${JSONObject.quote(t)})", null)
+    }
+    private fun feed(o: JSONObject) = runOnUiThread {
+        web.evaluateJavascript("window.feed && window.feed($o)", null)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startObd() = thread {
+        while (running) {
+            var sock: BluetoothSocket? = null
+            try {
+                val ad = BluetoothAdapter.getDefaultAdapter()
+                if (ad == null) { status("нет Bluetooth"); return@thread }
+                val dev = ad.bondedDevices.firstOrNull { d ->
+                    val n = (d.name ?: "").uppercase()
+                    listOf("OBD", "ELM", "V-LINK", "VLINK", "VGATE", "ICAR").any { n.contains(it) }
+                }
+                if (dev == null) { status("сопряги ELM327 в настройках Bluetooth"); Thread.sleep(5000); continue }
+                status("подключаюсь к ${dev.name}…")
+                ad.cancelDiscovery()
+                sock = dev.createRfcommSocketToServiceRecord(spp)
+                sock.connect()
+                val inp = sock.inputStream; val out = sock.outputStream
+                for (c in listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP6")) { cmd(out, inp, c); Thread.sleep(100) }
+                status("")
+                loop(out, inp)
+            } catch (e: Exception) {
+                status("нет связи с ELM, повтор…")
+                try { sock?.close() } catch (_: Exception) {}
+                Thread.sleep(3000)
+            }
+        }
+    }
+
+    private fun cmd(out: OutputStream, inp: InputStream, c: String): String {
+        out.write((c + "\r").toByteArray()); out.flush()
+        val sb = StringBuilder(); val t0 = System.currentTimeMillis()
+        while (System.currentTimeMillis() - t0 < 1500) {
+            if (inp.available() > 0) {
+                val ch = inp.read().toChar()
+                if (ch == '>') break
+                sb.append(ch)
+            } else Thread.sleep(5)
+        }
+        return sb.toString()
+    }
+
+    private fun pid(out: OutputStream, inp: InputStream, p: Int): IntArray? {
+        val r = cmd(out, inp, "01%02X".format(p)).replace("\r", "").replace(" ", "")
+        val k = r.indexOf("41%02X".format(p)); if (k < 0) return null
+        val h = r.substring(k + 4)
+        return try {
+            intArrayOf(h.substring(0, 2).toInt(16), if (h.length >= 4) h.substring(2, 4).toInt(16) else 0)
+        } catch (e: Exception) { null }
+    }
+
+    private fun loop(out: OutputStream, inp: InputStream) {
+        var n = 0
+        while (running) {
+            val o = JSONObject()
+            pid(out, inp, 0x0D)?.let { o.put("speed", it[0]) }
+            pid(out, inp, 0x0C)?.let { o.put("rpm", (it[0] * 256 + it[1]) / 4.0) }
+            if (n % 10 == 0) {
+                pid(out, inp, 0x05)?.let { o.put("temp", it[0] - 40) }
+                pid(out, inp, 0x2F)?.let { a ->
+                    val now = System.currentTimeMillis()
+                    fuelHist.addLast(now to a[0] * 100.0 / 255)
+                    while (fuelHist.isNotEmpty() && now - fuelHist.first().first > 20000) fuelHist.removeFirst()
+                    val pct = fuelHist.map { it.second }.average()
+                    o.put("fuel", pct / 100); o.put("fuelL", pct * tankL / 100)
+                }
+            }
+            if (n % 50 == 0) pid(out, inp, 0x46)?.let { o.put("ambient", it[0] - 40) }
+            if (o.length() > 0) feed(o)
+            n++
+        }
+    }
+}
