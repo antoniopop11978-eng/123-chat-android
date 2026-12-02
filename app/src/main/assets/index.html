@@ -19,7 +19,7 @@ function fit(){const w=document.documentElement.clientWidth||innerWidth,h=docume
 addEventListener('resize',fit);addEventListener('load',fit);fit();setInterval(fit,1000);
 
 // ---- состояние (сюда потом пойдут данные из CAN) ----
-const S={speed:0,rpm:800,gear:'N',fuel:0.6,temp:88,left:false,right:false,brake:false,door:false,belt:true,odo:48231,auto:true,low:true,high:false,sel:'D'};
+const S={speed:0,rpm:800,gear:'N',fuel:0.6,temp:88,left:false,right:false,brake:false,door:false,belt:true,odo:48231,auto:true,low:true,high:false,sel:'D',lph:0.8,l100:null,avg:7.5};
 let selPos=3,keys={},t=0,blink=false,roadOff=0,curve=0,curveT=0;
 addEventListener('keydown',e=>{keys[e.key]=true;
   if(e.key==='ArrowLeft'){S.left=!S.left;S.right=false;}
@@ -44,6 +44,9 @@ function sim(dt){
     if(keys.ArrowUp&&(S.sel==='D'||S.sel==='R'))thr=(S.sel==='R'?0.3:1); if(keys.ArrowDown)brk=true; curveT=0;
   }
   S.brake=brk;
+  S.lph=brk||(thr===0&&S.speed>20)?0:0.8+thr*9+S.speed*0.03;
+  S.l100=S.speed>5?S.lph/S.speed*100:null;
+  if(S.l100!=null)S.avg+=(Math.min(S.l100,25)-S.avg)*dt*0.02;
   const acc=thr*9-(brk?18:0)-S.speed*0.03;
   S.speed=Math.max(0,Math.min(200,S.speed+acc*dt));
   const gears=[0,20,40,65,95,130];let gi=1;for(let i=1;i<gears.length;i++)if(S.speed>gears[i])gi=i+1;
@@ -237,6 +240,19 @@ function frame(dt){
   g.textAlign='center';g.fillStyle='#7f93a8';g.font='22px system-ui';
   const now=new Date(),amb=(S.ambient!=null?S.ambient:12);
   g.fillText(now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'    '+(amb>0?'+':'')+amb+'°C    ODO '+Math.floor(S.odo).toLocaleString('ru-RU')+' км',960,700);
+  // ЭКОНОМАЙЗЕР — в нижнем вырезе спидометра
+  {const cx=300,y0=560,w=300,v=S.l100!=null?S.l100:S.lph,max=S.l100!=null?20:5;
+   const k=Math.min(v/max,1),col=k<0.35?C.ok:k<0.65?C.amber:C.warn;
+   g.textAlign='center';g.fillStyle='#7f93a8';g.font='20px system-ui';
+   g.fillText(S.l100!=null?'л/100 км':'л/ч',cx,y0-58);
+   g.font='bold 44px system-ui';g.fillStyle=(S.lph===0?'#26c6ff':col);
+   g.fillText(S.lph===0?'0.0':v.toFixed(1),cx,y0-22);
+   g.fillStyle=C.dim;g.fillRect(cx-w/2,y0,w,8);
+   const gr=g.createLinearGradient(cx-w/2,0,cx+w/2,0);gr.addColorStop(0,C.ok);gr.addColorStop(0.5,C.amber);gr.addColorStop(1,C.warn);
+   g.fillStyle=gr;g.shadowColor=col;g.shadowBlur=12;g.fillRect(cx-w/2,y0,w*k,8);g.shadowBlur=0;
+   const ak=Math.min(S.avg/20,1);g.fillStyle='#fff';g.fillRect(cx-w/2+w*ak-2,y0-6,4,20);
+   g.fillStyle='#7f93a8';g.font='18px system-ui';g.fillText('средний '+S.avg.toFixed(1),cx,y0+36);
+   if(S.lph===0&&S.speed>5){g.fillStyle='#26c6ff';g.fillText('отсечка',cx,y0-92);}}
   // значки света
   g.textAlign='center';g.font='bold 30px system-ui';
   g.fillStyle=S.low?C.ok:'#123';g.fillText('≡D',1120,85);
@@ -247,7 +263,7 @@ function frame(dt){
 }
 // ---- живые данные от server.py ----
 let live=false,liveAt=0;
-window.feed=function(d){live=true;liveAt=performance.now();for(const k in d) if(d[k]!==null&&d[k]!==undefined) S[k]=d[k];S.auto=false;};
+window.feed=function(d){live=true;liveAt=performance.now();for(const k in d) if(d[k]!==undefined&&(d[k]!==null||k==='l100')) S[k]=d[k];S.auto=false;};
 window.dashStatus=function(t){window._st=t;};
 try{const es=new EventSource('/state');
   es.onmessage=e=>{const d=JSON.parse(e.data);live=true;liveAt=performance.now();

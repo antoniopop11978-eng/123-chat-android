@@ -28,6 +28,11 @@ class MainActivity : Activity() {
     private val spp: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
     private val tankL = 52.0
+    private val DISP_L = 1.598   // объём двигателя, л (1.6). Для 1.3 TCe поставь 1.332
+    private val VE = 0.85        // наполнение, подстрой по реальной заправке
+    private var speed = 0.0; private var rpm = 0.0; private var map = 0.0; private var iat = 20.0
+    private var avgL = 0.0; private var avgKm = 0.0; private var lastT = 0L
+    private fun dtH(): Double { val now = System.currentTimeMillis(); val d = if (lastT == 0L) 0.0 else (now - lastT) / 3600000.0; lastT = now; return d }
     private val fuelHist = ArrayDeque<Pair<Long, Double>>()
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -115,8 +120,24 @@ class MainActivity : Activity() {
         var n = 0
         while (running) {
             val o = JSONObject()
-            pid(out, inp, 0x0D)?.let { o.put("speed", it[0]) }
-            pid(out, inp, 0x0C)?.let { o.put("rpm", (it[0] * 256 + it[1]) / 4.0) }
+            pid(out, inp, 0x0D)?.let { o.put("speed", it[0]); speed = it[0].toDouble() }
+            pid(out, inp, 0x0C)?.let { o.put("rpm", (it[0] * 256 + it[1]) / 4.0); rpm = (it[0] * 256 + it[1]) / 4.0 }
+            // экономайзер: расход по MAP/IAT (speed-density), мотор 1.6 л
+            pid(out, inp, 0x0B)?.let { map = it[0].toDouble() }
+            if (n % 5 == 0) pid(out, inp, 0x0F)?.let { iat = it[0] - 40.0 }
+            if (rpm > 300 && map > 0) {
+                val maf = rpm * map / (iat + 273.15) / 120.0 * DISP_L * VE * 28.97 / 8.314   // г/с
+                val lph = maf * 3600.0 / (14.7 * 745.0)
+                val cut = map < 22 && rpm > 1200          // торможение двигателем = отсечка
+                val v = if (cut) 0.0 else lph
+                o.put("lph", v)
+                if (speed > 5) {
+                    val l100 = v / speed * 100
+                    o.put("l100", l100)
+                    val dt = dtH(); avgL += v * dt; avgKm += speed * dt
+                    if (avgKm > 0.05) o.put("avg", avgL / avgKm * 100)
+                } else o.put("l100", JSONObject.NULL)
+            }
             if (n % 10 == 0) {
                 pid(out, inp, 0x05)?.let { o.put("temp", it[0] - 40) }
                 pid(out, inp, 0x2F)?.let { a ->
