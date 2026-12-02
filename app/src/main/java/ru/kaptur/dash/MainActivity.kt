@@ -31,7 +31,7 @@ class MainActivity : Activity() {
     private val DISP_L = 1.598   // объём двигателя, л (1.6). Для 1.3 TCe поставь 1.332
     private val VE = 0.85        // наполнение, подстрой по реальной заправке
     private var speed = 0.0; private var rpm = 0.0; private var map = 0.0; private var iat = 20.0
-    private var avgL = 0.0; private var avgKm = 0.0; private var lastT = 0L
+    private var oilOk = true; private var avgL = 0.0; private var avgKm = 0.0; private var lastT = 0L
     private fun dtH(): Double { val now = System.currentTimeMillis(); val d = if (lastT == 0L) 0.0 else (now - lastT) / 3600000.0; lastT = now; return d }
     private val fuelHist = ArrayDeque<Pair<Long, Double>>()
 
@@ -149,6 +149,9 @@ class MainActivity : Activity() {
                 }
             }
             if (n % 50 == 0) pid(out, inp, 0x46)?.let { o.put("ambient", it[0] - 40) }
+            if (n % 3 == 0) pid(out, inp, 0x04)?.let { o.put("load", it[0] * 100.0 / 255) }
+            if (n % 20 == 0) pid(out, inp, 0x42)?.let { o.put("volt", (it[0] * 256 + it[1]) / 1000.0) }
+            if (n % 20 == 5 && oilOk) { val r = pid(out, inp, 0x5C); if (r != null) o.put("oil", r[0] - 40) else oilOk = false }
             if (o.length() > 0) feed(o)
             n++
         }

@@ -19,8 +19,8 @@ function fit(){const w=document.documentElement.clientWidth||innerWidth,h=docume
 addEventListener('resize',fit);addEventListener('load',fit);fit();setInterval(fit,1000);
 
 // ---- состояние (сюда потом пойдут данные из CAN) ----
-const S={speed:0,rpm:800,gear:'N',fuel:0.6,temp:88,left:false,right:false,brake:false,door:false,belt:true,odo:48231,auto:true,low:true,high:false,sel:'D',lph:0.8,l100:null,avg:7.5};
-let selPos=3,keys={},t=0,blink=false,roadOff=0,curve=0,curveT=0;
+const S={speed:0,rpm:800,gear:'N',fuel:0.6,temp:88,left:false,right:false,brake:false,door:false,belt:true,odo:48231,auto:true,low:true,high:false,sel:'D',lph:0.8,l100:null,avg:7.5,volt:null,oil:null,load:null};
+let tripKm=0,tripT=0,selPos=3,keys={},t=0,blink=false,roadOff=0,curve=0,curveT=0;
 addEventListener('keydown',e=>{keys[e.key]=true;
   if(e.key==='ArrowLeft'){S.left=!S.left;S.right=false;}
   if(e.key==='ArrowRight'){S.right=!S.right;S.left=false;}
@@ -46,6 +46,7 @@ function sim(dt){
   S.brake=brk;
   S.lph=brk||(thr===0&&S.speed>20)?0:0.8+thr*9+S.speed*0.03;
   S.l100=S.speed>5?S.lph/S.speed*100:null;
+  S.volt=14.1+Math.sin(t*0.3)*0.1;S.load=Math.min(100,15+thr*70+S.speed*0.1);S.oil=Math.min(96,(S.oil||70)+dt*0.05);
   if(S.l100!=null)S.avg+=(Math.min(S.l100,25)-S.avg)*dt*0.02;
   const acc=thr*9-(brk?18:0)-S.speed*0.03;
   S.speed=Math.max(0,Math.min(200,S.speed+acc*dt));
@@ -259,6 +260,20 @@ function frame(dt){
    const ak=Math.min(S.avg/20,1);g.fillStyle='#fff';g.fillRect(cx-w/2+w*ak-2,y0-6,4,20);
    g.fillStyle='#7f93a8';g.font='18px system-ui';g.fillText('средний '+S.avg.toFixed(1),cx,y0+36);
    if(S.lph===0&&S.speed>5){g.fillStyle='#26c6ff';g.fillText('отсечка',cx,y0-92);}}
+  // НИЖНИЙ ВЫРЕЗ ТАХОМЕТРА: запас хода, напряжение, масло, нагрузка, поездка
+  {const cx=1620;g.textAlign='center';
+   const fl=S.fuelL!=null?S.fuelL:S.fuel*52,rng=S.avg>1?Math.max(0,fl/S.avg*100):null;
+   g.fillStyle='#7f93a8';g.font='20px system-ui';g.fillText('запас хода',cx,466);
+   g.font='bold 44px system-ui';g.fillStyle=rng!=null&&rng<50?C.warn:'#fff';
+   g.fillText(rng!=null?Math.round(rng)+' км':'— км',cx,510);
+   g.font='22px system-ui';
+   const v=S.volt;g.fillStyle=v==null?'#7f93a8':(v<12?C.warn:(v<13.4?C.amber:(v<=14.8?C.ok:C.warn)));
+   g.textAlign='right';g.fillText('🔋 '+(v!=null?v.toFixed(1):'—')+' В',cx-14,552);
+   const o=S.oil;g.fillStyle=o==null?'#7f93a8':(o<60?'#26c6ff':(o<120?C.ok:C.warn));
+   g.textAlign='left';g.fillText('🛢 '+(o!=null?Math.round(o):'—')+'°C',cx+14,552);
+   g.fillStyle='#9fb3c8';g.textAlign='right';g.fillText('нагр. '+(S.load!=null?Math.round(S.load):'—')+'%',cx-14,586);
+   const m=Math.floor(tripT/60),hh=Math.floor(m/60),mm=m%60;
+   g.textAlign='left';g.fillText(tripKm.toFixed(1)+' км · '+hh+':'+String(mm).padStart(2,'0'),cx+14,586);}
   // значки света
   g.textAlign='center';g.font='bold 30px system-ui';
   g.fillStyle=S.low?C.ok:'#123';g.fillText('≡D',1120,85);
@@ -278,7 +293,7 @@ try{const es=new EventSource('/state');
 }catch(e){}
 let last=performance.now();
 function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;t+=dt;blink=(t%0.7)<0.35;
-  sim(dt);frame(dt);requestAnimationFrame(loop);}
+  sim(dt);tripT+=dt;tripKm+=S.speed*dt/3600;frame(dt);requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 </script>
 </body>
