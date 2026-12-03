@@ -35,7 +35,7 @@ class MainActivity : Activity() {
     private val DISP_L = 1.598   // объём двигателя, л (1.6). Для 1.3 TCe поставь 1.332
     private val VE = 0.85        // наполнение, подстрой по реальной заправке
     private var speed = 0.0; private var rpm = 0.0; private var map = 0.0; private var iat = 20.0
-    private var oilOk = true; private var avgL = 0.0; private var avgKm = 0.0; private var lastT = 0L
+    private var oilOk = true; private var mafOk = true; private var thr = 0.0; private var lphS = 0.0; private var avgL = 0.0; private var avgKm = 0.0; private var lastT = 0L
     private fun dtH(): Double { val now = System.currentTimeMillis(); val d = if (lastT == 0L) 0.0 else (now - lastT) / 3600000.0; lastT = now; return d }
     private val fuelHist = ArrayDeque<Pair<Long, Double>>()
 
@@ -175,22 +175,27 @@ class MainActivity : Activity() {
             val o = JSONObject()
             pid(out, inp, 0x0D)?.let { o.put("speed", it[0]); speed = it[0].toDouble() }
             pid(out, inp, 0x0C)?.let { o.put("rpm", (it[0] * 256 + it[1]) / 4.0); rpm = (it[0] * 256 + it[1]) / 4.0 }
-            // экономайзер: расход по MAP/IAT (speed-density), мотор 1.6 л
-            pid(out, inp, 0x0B)?.let { map = it[0].toDouble() }
-            if (n % 5 == 0) pid(out, inp, 0x0F)?.let { iat = it[0] - 40.0 }
-            if (rpm > 300 && map > 0) {
-                val maf = rpm * map / (iat + 273.15) / 120.0 * DISP_L * VE * 28.97 / 8.314   // г/с
-                val lph = maf * 3600.0 / (14.7 * 745.0)
-                val cut = map < 22 && rpm > 1200          // торможение двигателем = отсечка
-                val v = if (cut) 0.0 else lph
-                o.put("lph", v)
-                if (speed > 5) {
-                    val l100 = v / speed * 100
-                    o.put("l100", l100)
-                    val dt = dtH(); avgL += v * dt; avgKm += speed * dt
-                    if (avgKm > 0.05) o.put("avg", avgL / avgKm * 100)
-                } else o.put("l100", JSONObject.NULL)
+            // экономайзер: сначала MAF (0x10), если ЭБУ его не отдаёт — расчёт по MAP/IAT (1.6 H4M)
+            val dt = dtH()
+            var mafGs: Double? = null
+            if (mafOk) { val r = pid(out, inp, 0x10); if (r != null) mafGs = (r[0] * 256 + r[1]) / 100.0 else mafOk = false }
+            if (mafGs == null) {
+                pid(out, inp, 0x0B)?.let { map = it[0].toDouble() }
+                if (n % 5 == 0) pid(out, inp, 0x0F)?.let { iat = it[0] - 40.0 }
+                if (map > 0) mafGs = rpm * map / (iat + 273.15) / 120.0 * DISP_L * VE * 28.97 / 8.314
             }
+            if (n % 2 == 0) pid(out, inp, 0x11)?.let { thr = it[0] * 100.0 / 255 }
+            if (rpm > 300 && mafGs != null) {
+                val raw = mafGs * 3600.0 / (14.7 * 745.0)                      // л/ч
+                val cut = thr < 2.0 && rpm > 1100 && speed > 10                 // газ отпущен на ходу = отсечка
+                val v = if (cut) 0.0 else raw
+                lphS += (v - lphS) * 0.3                                        // сглаживание ~1–2 с
+                o.put("lph", if (cut) 0.0 else lphS)
+                o.put("l100", if (speed > 10) lphS / speed * 100 else JSONObject.NULL)
+            }
+            // средний — за всю поездку, включая холостой ход
+            avgL += lphS * dt; avgKm += speed * dt
+            if (avgKm > 0.2) o.put("avg", avgL / avgKm * 100)
             if (n % 10 == 0) {
                 pid(out, inp, 0x05)?.let { o.put("temp", it[0] - 40) }
                 pid(out, inp, 0x2F)?.let { a ->
