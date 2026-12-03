@@ -326,7 +326,7 @@ function frame(dt){
   for(let i=0;i<4;i++){g.fillStyle=Math.round(viewPos)===i?'#26c6ff':'#2a3a4c';g.beginPath();g.arc(915+i*30,712,5,0,7);g.fill();}
 }
 let live=false,liveAt=0;
-window.feed=function(d){live=true;liveAt=performance.now();for(const k in d) if(d[k]!==undefined&&(d[k]!==null||k==='l100')) S[k]=d[k];S.auto=false;};
+window.feed=function(d){if(!live){S.low=false;S.high=false;S.brake=false;S.left=false;S.right=false;}live=true;liveAt=performance.now();for(const k in d) if(d[k]!==undefined&&(d[k]!==null||k==='l100')) S[k]=d[k];S.auto=false;};
 window.dashStatus=function(t){window._st=t;};
 function isLive(){return live&&performance.now()-liveAt<3000;}
 function liveGear(){const gs=[0,20,40,65,95,130];let gi=1;for(let i=1;i<gs.length;i++)if(S.speed>gs[i])gi=i+1;S.gear=S.speed<1?'N':String(Math.min(gi,6));}
