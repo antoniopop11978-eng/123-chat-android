@@ -310,11 +310,11 @@ let view=0,viewPos=0;
 try{view=+localStorage.getItem('dashView')||0;viewPos=view;}catch(e){}
 function setView(v){view=(v+4)%4;try{localStorage.setItem('dashView',view);}catch(e){}}
 let tx=null,ty=null;
-cv.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+cv.addEventListener('touchstart',e=>{mt=Date.now();tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
 cv.addEventListener('touchend',e=>{if(tx==null)return;const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
   if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy))setView(view+(dx<0?1:-1));tx=null;},{passive:true});
-let mx=null;cv.addEventListener('mousedown',e=>mx=e.clientX);
-cv.addEventListener('mouseup',e=>{if(mx==null)return;const dx=e.clientX-mx;if(Math.abs(dx)>40)setView(view+(dx<0?1:-1));else setView(view+1);mx=null;});
+let mx=null,mt=0;cv.addEventListener('mousedown',e=>{mx=e.clientX;mt=Date.now();});
+cv.addEventListener('mouseup',e=>{if(mx==null)return;if(Date.now()-mt>500){mx=null;return;}const dx=e.clientX-mx;if(Math.abs(dx)>40)setView(view+(dx<0?1:-1));else setView(view+1);mx=null;});
 addEventListener('keydown',e=>{if(e.key==='m'||e.key==='M'||e.key==='ь')setView(view+1);});
 function frame(dt){
   viewPos+=(view-viewPos)*Math.min(1,dt*8);
