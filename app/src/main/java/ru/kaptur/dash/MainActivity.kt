@@ -110,7 +110,7 @@ class MainActivity : Activity() {
                 }
                 if (dev == null) { status("ELM не найден — зажми экран и выбери его из списка"); Thread.sleep(3000); continue }
                 status("подключаюсь к ${dev.name}…")
-                ad.cancelDiscovery()
+                try { ad.cancelDiscovery() } catch (_: SecurityException) {}  // на Android 12+ требует отдельное разрешение — не нужно
                 sock = connectWithFallback(dev)
                 curSock = sock
                 val inp = sock.inputStream; val out = sock.outputStream
@@ -118,7 +118,7 @@ class MainActivity : Activity() {
                 status("ELM подключён, жду данные (включи зажигание)")
                 loop(out, inp)
             } catch (e: Exception) {
-                status("нет связи с ELM (${e.javaClass.simpleName}). Закрой Vesta XRAY/Car Scanner. Зажми экран — выбрать ELM")
+                status("нет связи с ELM (${e.javaClass.simpleName}: ${(e.message ?: "").take(60)}). Закрой Car Scanner. Зажми экран — выбрать ELM")
                 try { sock?.close() } catch (_: Exception) {}
                 Thread.sleep(3000)
             }
