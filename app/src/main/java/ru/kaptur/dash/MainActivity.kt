@@ -35,7 +35,7 @@ class MainActivity : Activity() {
     private val DISP_L = 1.598   // объём двигателя, л (1.6). Для 1.3 TCe поставь 1.332
     private val VE = 0.85        // наполнение, подстрой по реальной заправке
     private var speed = 0.0; private var rpm = 0.0; private var map = 0.0; private var iat = 20.0
-    private var oilOk = true; private var mafOk = true; private var thr = 0.0; private var lphS = 0.0; private var avgL = 0.0; private var avgKm = 0.0; private var lastT = 0L
+    private var oilOk = true; private var mafOk = true; private var rateOk = true; private var thr = 0.0; private var lphS = 0.0; private var avgL = 0.0; private var avgKm = 0.0; private var lastT = 0L
     private fun dtH(): Double { val now = System.currentTimeMillis(); val d = if (lastT == 0L) 0.0 else (now - lastT) / 3600000.0; lastT = now; return d }
     private val fuelHist = ArrayDeque<Pair<Long, Double>>()
 
@@ -178,18 +178,20 @@ class MainActivity : Activity() {
             // экономайзер: сначала MAF (0x10), если ЭБУ его не отдаёт — расчёт по MAP/IAT (1.6 H4M)
             val dt = dtH()
             var mafGs: Double? = null
-            if (mafOk) { val r = pid(out, inp, 0x10); if (r != null) mafGs = (r[0] * 256 + r[1]) / 100.0 else mafOk = false }
-            if (mafGs == null) {
+            var direct: Double? = null                                          // PID 0x5E — расход топлива л/ч прямо от ЭБУ
+            if (rateOk) { val r = pid(out, inp, 0x5E); if (r != null) direct = (r[0] * 256 + r[1]) / 20.0 else rateOk = false }
+            if (direct == null && mafOk) { val r = pid(out, inp, 0x10); if (r != null) mafGs = (r[0] * 256 + r[1]) / 100.0 else mafOk = false }
+            if (direct == null && mafGs == null) {
                 pid(out, inp, 0x0B)?.let { map = it[0].toDouble() }
                 if (n % 5 == 0) pid(out, inp, 0x0F)?.let { iat = it[0] - 40.0 }
                 if (map > 0) mafGs = rpm * map / (iat + 273.15) / 120.0 * DISP_L * VE * 28.97 / 8.314
             }
             if (n % 2 == 0) pid(out, inp, 0x11)?.let { thr = it[0] * 100.0 / 255 }
-            if (rpm > 300 && mafGs != null) {
-                val raw = mafGs * 3600.0 / (14.7 * 745.0)                      // л/ч
+            if (rpm > 300 && (direct != null || mafGs != null)) {
+                val raw = direct ?: (mafGs!! * 3600.0 / (14.7 * 745.0))      // л/ч
                 val cut = thr < 2.0 && rpm > 1100 && speed > 10                 // газ отпущен на ходу = отсечка
                 val v = if (cut) 0.0 else raw
-                lphS += (v - lphS) * 0.3                                        // сглаживание ~1–2 с
+                lphS += (v - lphS) * (if (v > lphS) 0.7 else 0.4)               // быстро вверх при газе, плавнее вниз
                 o.put("lph", if (cut) 0.0 else lphS)
                 o.put("l100", if (speed > 10) lphS / speed * 100 else JSONObject.NULL)
             }
