@@ -114,7 +114,7 @@ class MainActivity : Activity() {
                 sock = connectWithFallback(dev)
                 curSock = sock
                 val inp = sock.inputStream; val out = sock.outputStream
-                for (c in listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP6")) { cmd(out, inp, c); Thread.sleep(100) }
+                for (c in listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")) { cmd(out, inp, c, if (c == "ATZ") 3000 else 1500); Thread.sleep(100) }
                 status("ELM подключён, жду данные (включи зажигание)")
                 loop(out, inp)
             } catch (e: Exception) {
@@ -147,10 +147,10 @@ class MainActivity : Activity() {
         throw last ?: Exception("не подключился")
     }
 
-    private fun cmd(out: OutputStream, inp: InputStream, c: String): String {
+    private fun cmd(out: OutputStream, inp: InputStream, c: String, timeoutMs: Long = 1500): String {
         out.write((c + "\r").toByteArray()); out.flush()
         val sb = StringBuilder(); val t0 = System.currentTimeMillis()
-        while (System.currentTimeMillis() - t0 < 1500) {
+        while (System.currentTimeMillis() - t0 < timeoutMs) {
             if (inp.available() > 0) {
                 val ch = inp.read().toChar()
                 if (ch == '>') break

@@ -6,7 +6,7 @@ android {
     namespace 'ru.kaptur.dash'
     compileSdk 34
     defaultConfig {
-        applicationId 'ru.kaptur.dash'
+        applicationId 'ru.kaptur.dashweb'
         minSdk 24
         targetSdk 34
         versionCode 1
