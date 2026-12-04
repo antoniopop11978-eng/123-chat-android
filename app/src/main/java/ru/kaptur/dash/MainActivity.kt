@@ -50,7 +50,7 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView?, url: String?) { pushStatus() }
         }
-        web.setOnLongClickListener { pickDevice(); true }
+        web.setOnLongClickListener { longMenu(); true }
         setContentView(web)
         web.loadUrl("file:///android_asset/index.html")
         // статус повторяем раз в 2 с, чтобы он точно был виден
@@ -68,6 +68,17 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() { running = false; super.onDestroy() }
+
+    // Capture Master забирает ELM себе: на это время приборка отпускает соединение
+    @Volatile private var paused = false
+    override fun onPause() { paused = true; try { curSock?.close() } catch (_: Exception) {}; super.onPause() }
+    override fun onResume() { paused = false; super.onResume() }
+
+    private fun longMenu() {
+        AlertDialog.Builder(this).setItems(arrayOf("Выбрать ELM327", "Capture Master — поиск сигналов CAN")) { _, i ->
+            if (i == 0) pickDevice() else startActivity(android.content.Intent(this, CaptureActivity::class.java))
+        }.show()
+    }
 
     @Volatile private var lastStatus = "запуск…"
     private fun pushStatus() = runOnUiThread {
@@ -98,6 +109,7 @@ class MainActivity : Activity() {
     @SuppressLint("MissingPermission")
     private fun startObd() = thread {
         while (running) {
+            if (paused) { Thread.sleep(500); continue }
             var sock: BluetoothSocket? = null
             try {
                 val ad = BluetoothAdapter.getDefaultAdapter()
@@ -171,7 +183,7 @@ class MainActivity : Activity() {
 
     private fun loop(out: OutputStream, inp: InputStream) {
         var n = 0
-        while (running) {
+        while (running && !paused) {
             val o = JSONObject()
             pid(out, inp, 0x0D)?.let { o.put("speed", it[0]); speed = it[0].toDouble() }
             pid(out, inp, 0x0C)?.let { o.put("rpm", (it[0] * 256 + it[1]) / 4.0); rpm = (it[0] * 256 + it[1]) / 4.0 }
