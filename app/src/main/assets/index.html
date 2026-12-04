@@ -324,12 +324,34 @@ function frame(dt){
   if(f<0.002)drawView(i0,0,dt);
   else{drawView(i0,-f*W,f<0.5?dt:0);drawView(i0+1,(1-f)*W,f>=0.5?dt:0);}
   for(let i=0;i<4;i++){g.fillStyle=Math.round(viewPos)===i?'#26c6ff':'#2a3a4c';g.beginPath();g.arc(915+i*30,712,5,0,7);g.fill();}
+  lamps();
+}
+// контрольные лампы из CAN (показываются только когда горят)
+function lamps(){
+  if(!isLive())return;
+  const L=[];
+  if(S.door)L.push(['🚪 '+(S.doors||'дверь'),'#ff3b3b']);
+  if(S.belt===false&&S.speed>5)L.push(['РЕМЕНЬ','#ff3b3b']);
+  if(S.hand)L.push(['(P) РУЧНИК','#ff3b3b']);
+  if(S.high)L.push(['ДАЛЬНИЙ','#3d8bff']);
+  if(S.fogR)L.push(['ПТФ ЗАД','#ffb300']);
+  if(S.espOff)L.push(['ESP OFF','#ffb300']);
+  if(S.eco)L.push(['ECO','#2bff88']);
+  if(S.ac)L.push(['A/C','#26c6ff']);
+  if(S.defrost)L.push(['ОБОГРЕВ','#ffb300']);
+  if(!L.length)return;
+  g.save();g.font='bold 22px sans-serif';g.textBaseline='middle';
+  const pad=14,gap=10;let w=0;const ws=L.map(([t])=>g.measureText(t).width+pad*2);w=ws.reduce((a,b)=>a+b,0)+gap*(L.length-1);
+  let x=960-w/2;const y=22;
+  L.forEach(([t,c],i)=>{g.fillStyle='rgba(5,8,13,0.85)';g.strokeStyle=c;g.lineWidth=2;g.beginPath();g.roundRect?g.roundRect(x,y-16,ws[i],32,10):g.rect(x,y-16,ws[i],32);g.fill();g.stroke();
+    g.fillStyle=c;g.fillText(t,x+pad,y+1);x+=ws[i]+gap;});
+  g.restore();
 }
 let live=false,liveAt=0;
 window.feed=function(d){if(!live){S.low=false;S.high=false;S.brake=false;S.left=false;S.right=false;}live=true;liveAt=performance.now();for(const k in d) if(d[k]!==undefined&&(d[k]!==null||k==='l100')) S[k]=d[k];S.auto=false;};
 window.dashStatus=function(t){window._st=t;};
 function isLive(){return live&&performance.now()-liveAt<3000;}
-function liveGear(){const gs=[0,20,40,65,95,130];let gi=1;for(let i=1;i<gs.length;i++)if(S.speed>gs[i])gi=i+1;S.gear=S.speed<1?'N':String(Math.min(gi,6));}
+function liveGear(){if(S.sel&&S.sel!=='D'){S.gear='N';return;}const gs=[0,20,40,65,95,130];let gi=1;for(let i=1;i<gs.length;i++)if(S.speed>gs[i])gi=i+1;S.gear=S.speed<1?'N':String(Math.min(gi,6));}
 let last=performance.now();
 function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;t+=dt;blink=(t%0.7)<0.35;
   sim(dt);tripT+=dt;tripKm+=S.speed*dt/3600;frame(dt);requestAnimationFrame(loop);}

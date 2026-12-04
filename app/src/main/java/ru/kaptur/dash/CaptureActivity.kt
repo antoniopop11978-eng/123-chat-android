@@ -59,8 +59,8 @@ class CaptureActivity : Activity() {
         tg("Ремни", "Ремень водителя", "Отстегни ремень водителя", "Пристегни ремень водителя"),
         tg("Ремни", "Ремень пассажира", "Отстегни ремень пассажира", "Пристегни ремень пассажира"),
         Step("Вариатор", "Селектор PRND", T.MULTI, pos = listOf("P", "R", "N", "D"), note = "$ENG, нога на тормозе"),
-        Step("Вариатор", "Ручной режим 1–6", T.MULTI, pos = listOf("1", "2", "3", "4", "5", "6"),
-            note = "$ENG, нога на тормозе. Переведи селектор в ручной режим и ставь передачу"),
+        Step("Вариатор", "Ручной режим 1–3", T.MULTI, pos = listOf("1", "2", "3"),
+            note = "$ENG, нога на тормозе. Переведи селектор в ручной режим и ставь передачу (стоя доступны 1–3, 4–6 найдутся в поездке)"),
         Step("Круиз", "Режим круиз/ограничитель", T.MULTI, pos = listOf("Выключено", "Круиз", "Ограничитель"), note = ENG),
         tg("Круиз", "Кнопка SET/+", "Отпусти кнопки", "Нажми и держи SET плюс", ENG),
         tg("Круиз", "Кнопка минус", "Отпусти кнопки", "Нажми и держи минус", ENG),
@@ -374,7 +374,7 @@ class CaptureActivity : Activity() {
 
     // ---------- поездка: корреляция с OBD ----------
     private fun trip() {
-        big("Поездка", "Езди как обычно 10–15 минут: разгоны, торможения, остановки.\nНажми ГОТОВО, когда закончишь.")
+        big("Поездка", "Езди как обычно 10–15 минут: разгоны, торможения, остановки. Часть пути — в ручном режиме, передачи 1→6.\nНажми ГОТОВО, когда закончишь.")
         say("Поехали. Нажми готово, когда закончишь")
         val e = elm!!
         val frames = HashMap<Int, ArrayList<Pair<Long, IntArray>>>()
@@ -427,6 +427,18 @@ class CaptureActivity : Activity() {
                 res.put(sig, JSONObject().put("id", "%03X".format(it[1] as Int)).put("field", it[2]).put("r", r).put("k", it[3]).put("c", it[4]))
                 sb.append("%s: %03X %s  ×%.5f %+.2f  (совпадение %.0f%%)\n".format(sig, it[1] as Int, it[2], it[3] as Double, it[4] as Double, r * 100))
             }
+        }
+        // передачи вариатора в поездке: какие значения 3F7 байт 0 встречались и на какой скорости
+        frames[0x3F7]?.let { fr ->
+            val byVal = fr.groupBy { it.second[0] }
+            val g = JSONObject()
+            sb.append("\nВариатор 3F7 байт 0:\n")
+            for ((v, l) in byVal.toSortedMap()) {
+                val sp = l.mapNotNull { interp(obd["Скорость"] ?: return@mapNotNull null, it.first) }.average()
+                g.put("0x%02X".format(v), JSONObject().put("кадров", l.size).put("скорость", if (sp.isNaN()) 0 else sp.toInt()))
+                sb.append("  0x%02X — %d кадров, средняя скорость %s\n".format(v, l.size, if (sp.isNaN()) "—" else sp.toInt().toString()))
+            }
+            res.put("Передачи 3F7", g)
         }
         results.put("Поездка", res); save()
         big("Поездка", "Готово ✓"); info(sb.toString().ifEmpty { "Мало данных — поезди подольше с разной скоростью" }); say("Готово")

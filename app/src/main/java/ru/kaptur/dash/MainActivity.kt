@@ -181,6 +181,81 @@ class MainActivity : Activity() {
         } catch (e: Exception) { null }
     }
 
+    // ---------- CAN: прослушка кадров Kaptur (найдены Capture Master) ----------
+    @Volatile private var canOk = true
+    private var canErr = 0
+    private var canTemp = false; private var canFuel = false
+
+    /** Слушать шину с фильтром, пока не увидим все need или не выйдет время. Возвращает последний кадр по каждому ID. */
+    private fun mon(out: OutputStream, inp: InputStream, filt: Int, mask: Int, maxMs: Long, need: Set<Int>): Map<Int, IntArray> {
+        val got = HashMap<Int, IntArray>()
+        cmd(out, inp, "ATCF%03X".format(filt), 500); cmd(out, inp, "ATCM%03X".format(mask), 500)
+        out.write("ATMA\r".toByteArray()); out.flush()
+        val line = StringBuilder(); val t0 = System.currentTimeMillis(); var prompt = false
+        fun parse() {
+            val t = line.toString().replace(" ", "").trim(); line.setLength(0)
+            if (t.length < 5 || t.length % 2 == 0 || !t.all { it in "0123456789ABCDEFabcdef" }) return
+            val id = t.substring(0, 3).toInt(16); val nb = (t.length - 3) / 2
+            if (nb in 1..8) got[id] = IntArray(nb) { t.substring(3 + it * 2, 5 + it * 2).toInt(16) }
+        }
+        while (System.currentTimeMillis() - t0 < maxMs && !got.keys.containsAll(need)) {
+            if (inp.available() > 0) {
+                val ch = inp.read().toChar()
+                if (ch == '>') { prompt = true; break }
+                if (ch == '\r' || ch == '\n') parse() else line.append(ch)
+            } else Thread.sleep(2)
+        }
+        if (!prompt) {
+            out.write("\r".toByteArray()); out.flush()
+            val t1 = System.currentTimeMillis()
+            while (System.currentTimeMillis() - t1 < 500) {
+                if (inp.available() > 0) { val ch = inp.read().toChar(); if (ch == '>') break; if (ch == '\r' || ch == '\n') parse() else line.append(ch) } else Thread.sleep(2)
+            }
+        }
+        return got
+    }
+
+    private fun bit(m: Map<Int, IntArray>, id: Int, b: Int, mask: Int): Boolean? = m[id]?.let { if (b < it.size) (it[b] and mask) != 0 else null }
+
+    private fun canPhase(out: OutputStream, inp: InputStream, o: JSONObject, n: Int) {
+        cmd(out, inp, "ATH1", 500); cmd(out, inp, "ATCAF0", 500)
+        val m = HashMap<Int, IntArray>()
+        m.putAll(mon(out, inp, 0x300, 0x700, 250, setOf(0x350, 0x3F7)))
+        m.putAll(mon(out, inp, 0x500, 0x700, 250, setOf(0x563, 0x564, 0x5D7, 0x5DA, 0x5DE)))
+        if (n % 2 == 0) { m.putAll(mon(out, inp, 0x211, 0x7FF, 200, setOf(0x211))); m.putAll(mon(out, inp, 0x4F8, 0x7FF, 300, setOf(0x4F8))) }
+        if (n % 15 == 0) m.putAll(mon(out, inp, 0x600, 0x700, 3500, setOf(0x666, 0x699, 0x6FB)))
+        cmd(out, inp, "ATCF000", 500); cmd(out, inp, "ATCM000", 500); cmd(out, inp, "ATAR", 500)
+        cmd(out, inp, "ATCAF1", 500); cmd(out, inp, "ATH0", 500)
+        if (m.isEmpty()) { canErr++; if (canErr > 8) canOk = false; return }
+        canErr = 0
+        m[0x350]?.let { d ->
+            if (d.size >= 8) {
+                val hz = d[7] and 0x10 != 0
+                o.put("left", hz || d[5] and 0x01 != 0); o.put("right", hz || d[5] and 0x02 != 0)
+                o.put("brake", d[5] and 0x40 != 0)
+                val doors = ArrayList<String>()
+                if (d[6] and 0x20 != 0) doors.add("водитель"); if (d[6] and 0x08 != 0) doors.add("пассажир")
+                if (d[7] and 0x08 != 0) doors.add("задняя лев."); if (d[7] and 0x02 != 0) doors.add("задняя пр.")
+                if (d[4] and 0x08 != 0) doors.add("багажник"); if (d[6] and 0x40 != 0) doors.add("капот")
+                o.put("door", doors.isNotEmpty()); o.put("doors", doors.joinToString(", "))
+            }
+        }
+        m[0x3F7]?.let { d -> when (d[0]) { 0x08 -> "P"; 0x10 -> "R"; 0x18 -> "N"; 0x20 -> "D"; else -> if (d[0] > 0x20) "D" else null }?.let { o.put("sel", it) }; o.put("selRaw", d[0]) }
+        bit(m, 0x5DE, 0, 0x10)?.let { o.put("fogR", it) }
+        bit(m, 0x5DE, 7, 0x01)?.let { o.put("eco", it) }
+        bit(m, 0x563, 0, 0x08)?.let { o.put("high", it) }
+        bit(m, 0x564, 0, 0x04)?.let { o.put("belt", it) }
+        bit(m, 0x564, 0, 0x01)?.let { o.put("beltP", it) }
+        m[0x5DA]?.let { o.put("temp", it[0] - 40); canTemp = true }
+        m[0x5D7]?.let { d -> if (d.size >= 6) { val v = (d[2].toLong() shl 24) or (d[3].toLong() shl 16) or (d[4].toLong() shl 8) or d[5].toLong(); if (v > 0) o.put("odo", v / 1600.0) } }
+        m[0x211]?.let { d -> if (d.size >= 6) { o.put("park", d[5] and 0x20 != 0); o.put("low", d[5] and 0x08 != 0) } }
+        bit(m, 0x4F8, 0, 0x08)?.let { o.put("hand", it) }
+        bit(m, 0x666, 0, 0x04)?.let { o.put("espOff", !it) }
+        bit(m, 0x699, 0, 0x10)?.let { o.put("defrost", it) }
+        bit(m, 0x699, 6, 0x02)?.let { o.put("ac", it) }
+        m[0x6FB]?.let { val l = it[0] / 2.0; o.put("fuelL", l); o.put("fuel", l / tankL); canFuel = true }
+    }
+
     private fun loop(out: OutputStream, inp: InputStream) {
         var n = 0
         while (running && !paused) {
@@ -211,8 +286,8 @@ class MainActivity : Activity() {
             avgL += lphS * dt; avgKm += speed * dt
             if (avgKm > 0.2) o.put("avg", avgL / avgKm * 100)
             if (n % 10 == 0) {
-                pid(out, inp, 0x05)?.let { o.put("temp", it[0] - 40) }
-                pid(out, inp, 0x2F)?.let { a ->
+                if (!canTemp) pid(out, inp, 0x05)?.let { o.put("temp", it[0] - 40) }
+                if (!canFuel) pid(out, inp, 0x2F)?.let { a ->
                     val now = System.currentTimeMillis()
                     fuelHist.addLast(now to a[0] * 100.0 / 255)
                     while (fuelHist.isNotEmpty() && now - fuelHist.first().first > 20000) fuelHist.removeFirst()
@@ -220,6 +295,7 @@ class MainActivity : Activity() {
                     o.put("fuel", pct / 100); o.put("fuelL", pct * tankL / 100)
                 }
             }
+            if (canOk) try { canPhase(out, inp, o, n) } catch (e: Exception) { canErr++; if (canErr > 5) canOk = false }
             if (n % 50 == 0) pid(out, inp, 0x46)?.let { o.put("ambient", it[0] - 40) }
             if (n % 3 == 0) pid(out, inp, 0x04)?.let { o.put("load", it[0] * 100.0 / 255) }
             if (n % 20 == 0) pid(out, inp, 0x42)?.let { o.put("volt", (it[0] * 256 + it[1]) / 1000.0) }
