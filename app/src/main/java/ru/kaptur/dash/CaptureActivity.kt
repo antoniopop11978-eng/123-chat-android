@@ -342,8 +342,8 @@ class CaptureActivity : Activity() {
         for (id in ids) for (byte in 0 until 8) {
             val vals = IntArray(n) { -1 }; var ok = true
             loop@ for (r in rounds) for (p in 0 until n) {
-                val set = r[p].bytes[id]?.get(byte) ?: run { ok = false; null } ?: break@loop
-                if (set.size != 1) { ok = false; break@loop }
+                val set: Set<Int>? = r[p].bytes[id]?.get(byte)
+                if (set == null || set.size != 1) { ok = false; break@loop }
                 val v = set.first()
                 if (vals[p] == -1) vals[p] = v else if (vals[p] != v) { ok = false; break@loop }
             }
