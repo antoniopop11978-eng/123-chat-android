@@ -184,7 +184,7 @@ class MainActivity : Activity() {
     // ---------- CAN: прослушка кадров Kaptur (найдены Capture Master) ----------
     @Volatile private var canOk = true
     private var canErr = 0
-    private var canTemp = false; private var canFuel = false
+    private var canTemp = false; private var canFuel = false; private var lowOn = false
 
     /** Слушать шину с фильтром, пока не увидим все need или не выйдет время. Возвращает последний кадр по каждому ID. */
     private fun mon(out: OutputStream, inp: InputStream, filt: Int, mask: Int, maxMs: Long, need: Set<Int>): Map<Int, IntArray> {
@@ -243,12 +243,14 @@ class MainActivity : Activity() {
         m[0x3F7]?.let { d -> when (d[0]) { 0x08 -> "P"; 0x10 -> "R"; 0x18 -> "N"; 0x20 -> "D"; else -> if (d[0] > 0x20) "D" else null }?.let { o.put("sel", it) }; o.put("selRaw", d[0]) }
         bit(m, 0x5DE, 0, 0x10)?.let { o.put("fogR", it) }
         bit(m, 0x5DE, 7, 0x01)?.let { o.put("eco", it) }
-        bit(m, 0x563, 0, 0x08)?.let { o.put("high", it) }
-        bit(m, 0x564, 0, 0x04)?.let { o.put("belt", it) }
-        bit(m, 0x564, 0, 0x01)?.let { o.put("beltP", it) }
+        // дальний: оба бита 0x08 и 0x20 вместе и только при включённом свете (один бит 0x08 горел постоянно)
+        m[0x563]?.let { d -> o.put("high", (d[0] and 0x28) == 0x28 && (m[0x211]?.let { it.size >= 6 && it[5] and 0x08 != 0 } ?: lowOn)) }
+        // ремень пока не выводим — в движении бит ведёт себя иначе, чем стоя; показываем сырое значение для проверки
+        val raw = listOf(0x563 to 0, 0x564 to 0, 0x211 to 5).joinToString(" ") { (id, b) -> m[id]?.let { d -> if (b < d.size) "%03X:%02X".format(id, d[b]) else null } ?: "%03X:--".format(id) }
+        status("CAN ✓  $raw")
         m[0x5DA]?.let { o.put("temp", it[0] - 40); canTemp = true }
         m[0x5D7]?.let { d -> if (d.size >= 6) { val v = (d[2].toLong() shl 24) or (d[3].toLong() shl 16) or (d[4].toLong() shl 8) or d[5].toLong(); if (v > 0) o.put("odo", v / 1600.0) } }
-        m[0x211]?.let { d -> if (d.size >= 6) { o.put("park", d[5] and 0x20 != 0); o.put("low", d[5] and 0x08 != 0) } }
+        m[0x211]?.let { d -> if (d.size >= 6) { o.put("park", d[5] and 0x20 != 0); lowOn = d[5] and 0x08 != 0; o.put("low", lowOn) } }
         bit(m, 0x4F8, 0, 0x08)?.let { o.put("hand", it) }
         bit(m, 0x666, 0, 0x04)?.let { o.put("espOff", !it) }
         bit(m, 0x699, 0, 0x10)?.let { o.put("defrost", it) }

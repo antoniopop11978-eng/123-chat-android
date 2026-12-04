@@ -237,7 +237,7 @@ function frameClassic(dt){
   g.fillStyle=S.high?'#2f7bff':'#123';g.fillText('≣D',800,85);
   // режим
   g.textAlign='left';g.fillStyle=S.auto?'#2bff88':'#ffb300';g.font='18px system-ui';
-  g.fillText(isLive()?'● OBD':(S.auto?'● ДЕМО':'● РУЧНОЙ')+(window._st?'  '+window._st:''),20,30);
+  g.fillText(isLive()?'● OBD'+((window._st||'').startsWith('CAN')?'  '+window._st:''):(S.auto?'● ДЕМО':'● РУЧНОЙ')+(window._st?'  '+window._st:''),20,30);
 }
 function panel(x,y,w,h){g.fillStyle='rgba(15,26,38,0.55)';g.beginPath();g.roundRect(x,y,w,h,22);g.fill();
   g.strokeStyle='rgba(38,198,255,0.18)';g.lineWidth=2;g.stroke();}
@@ -302,7 +302,7 @@ function frameModern(dt){
    row(x,520,w,'⚙','нагрузка',S.load!=null?Math.round(S.load)+' %':'—');
    row(x,590,w,'📍','пробег',Math.floor(S.odo).toLocaleString('ru-RU')+' км');}
   g.textAlign='left';g.fillStyle=S.auto?'#2bff88':'#ffb300';g.font='18px system-ui';
-  g.fillText(isLive()?'● OBD':(S.auto?'● ДЕМО':'● РУЧНОЙ')+(window._st?'  '+window._st:''),40,28);
+  g.fillText(isLive()?'● OBD'+((window._st||'').startsWith('CAN')?'  '+window._st:''):(S.auto?'● ДЕМО':'● РУЧНОЙ')+(window._st?'  '+window._st:''),40,28);
 }
 
 // ---- переключение вида: свайп влево/вправо, тап, клавиша M ----
@@ -331,7 +331,6 @@ function lamps(){
   if(!isLive())return;
   const L=[];
   if(S.door)L.push(['🚪 '+(S.doors||'дверь'),'#ff3b3b']);
-  if(S.belt===false&&S.speed>5)L.push(['РЕМЕНЬ','#ff3b3b']);
   if(S.hand)L.push(['(P) РУЧНИК','#ff3b3b']);
   if(S.high)L.push(['ДАЛЬНИЙ','#3d8bff']);
   if(S.fogR)L.push(['ПТФ ЗАД','#ffb300']);
