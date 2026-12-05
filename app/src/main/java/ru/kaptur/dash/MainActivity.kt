@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private fun dtH(): Double { val now = System.currentTimeMillis(); val d = if (lastT == 0L) 0.0 else (now - lastT) / 3600000.0; lastT = now; return d }
     private val fuelHist = ArrayDeque<Pair<Long, Double>>()
     private var rateFail = 0; private var mafFail = 0; private var thrMin = 100.0; private var src = "—"
+    private var thrAt = 0L; private var loadV: Double? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
@@ -257,7 +258,7 @@ class MainActivity : Activity() {
         // сырые байты для диагностики (дальний, топливо, круиз) — держим последние, т.к. часть кадров читается не каждый цикл
         m.forEach { (id, d) -> lastRaw[id] = d }
         fun hx(id: Int, vararg bs: Int) = lastRaw[id]?.let { d -> bs.joinToString("") { b -> if (b < d.size) "%02X".format(d[b]) else "--" } } ?: "--"
-        status("CAN ✓ 563:${hx(0x563, 0, 1)} 211:${hx(0x211, 5, 6)} 66A:${hx(0x66A, 0)} 6FB:${hx(0x6FB, 0, 1, 2, 3)} $src др${thr.toInt()}")
+        status("CAN ✓ 563:${hx(0x563, 0, 1)} 211:${hx(0x211, 5, 6)} 66A:${hx(0x66A, 0)} 6FB:${hx(0x6FB, 0, 1, 2, 3)} $src др${if (System.currentTimeMillis() - thrAt < 3000) thr.toInt().toString() else "—"}")
         m[0x5DA]?.let { o.put("temp", it[0] - 40); canTemp = true }
         m[0x5D7]?.let { d -> if (d.size >= 6) { val v = (d[2].toLong() shl 24) or (d[3].toLong() shl 16) or (d[4].toLong() shl 8) or d[5].toLong(); if (v > 0) o.put("odo", v / 1600.0) } }
         m[0x211]?.let { d -> if (d.size >= 6) { o.put("park", d[5] and 0x20 != 0); lowOn = d[5] and 0x08 != 0; o.put("low", lowOn) } }
@@ -287,12 +288,15 @@ class MainActivity : Activity() {
                 if (n % 5 == 0) pid(out, inp, 0x0F)?.let { iat = it[0] - 40.0 }
                 if (map > 0) mafGs = rpm * map / (iat + 273.15) / 120.0 * DISP_L * VE * 28.97 / 8.314
             }
-            if (n % 2 == 0) pid(out, inp, 0x11)?.let { thr = it[0] * 100.0 / 255; if (rpm > 500 && thr < thrMin) thrMin = thr }
+            if (n % 2 == 0) pid(out, inp, 0x11)?.let { thr = it[0] * 100.0 / 255; thrAt = System.currentTimeMillis(); if (rpm > 500 && thr < thrMin) thrMin = thr }
+            if (n % 3 == 0) pid(out, inp, 0x04)?.let { loadV = it[0] * 100.0 / 255; o.put("load", loadV) }
             var v = 0.0
             if (rpm > 300 && (direct != null || mafGs != null)) {
                 val raw = direct ?: (mafGs!! * 3600.0 / (14.7 * 745.0))      // л/ч
-                // отсечка: газ отпущен на ходу. Закрытый дроссель показывает не 0%, а свой минимум — считаем от него
-                val cut = thr < thrMin + 1.5 && rpm > 1100 && speed > 10
+                // отсечка: газ отпущен на ходу. Только если дроссель реально отвечает (иначе thr навсегда 0 и расход
+                // на ходу всегда обнулялся — отсюда «2 л/100»), плюс низкая расчётная нагрузка как подтверждение
+                val thrFresh = System.currentTimeMillis() - thrAt < 3000
+                val cut = thrFresh && thr < thrMin + 1.5 && (loadV ?: 0.0) < 25.0 && rpm > 1100 && speed > 10
                 v = if (cut) 0.0 else raw
                 lphS += (v - lphS) * 0.5                                        // одинаково вверх и вниз — без завышения
                 o.put("lph", if (cut) 0.0 else lphS)
@@ -313,7 +317,6 @@ class MainActivity : Activity() {
             }
             if (canOk) try { canPhase(out, inp, o, n) } catch (e: Exception) { canErr++; if (canErr > 5) canOk = false }
             if (n % 50 == 0) pid(out, inp, 0x46)?.let { o.put("ambient", it[0] - 40) }
-            if (n % 3 == 0) pid(out, inp, 0x04)?.let { o.put("load", it[0] * 100.0 / 255) }
             if (n % 20 == 0) pid(out, inp, 0x42)?.let { o.put("volt", (it[0] * 256 + it[1]) / 1000.0) }
             if (n % 20 == 5 && oilOk) { val r = pid(out, inp, 0x5C); if (r != null) o.put("oil", r[0] - 40) else oilOk = false }
             if (o.length() > 0) feed(o)
