@@ -167,12 +167,13 @@ function scene(x,y,w,h,dt){
   if(S.right&&blink)L(CC.turn[1],55,30,'rgba(255,170,0,A)',1);
   if(S.sel==='R')(CC.rev||CC.turn).forEach(p=>L(p,40,22,'rgba(255,255,255,A)',0.9));
   if(pos)L(CC.plate,100,22,'rgba(255,255,230,A)',0.25);
+  if(window._carDoors)carDoors(ih,dt);   // вид 5: двери прямо на машине
   g.restore();
   // туман/виньетка
   const vg=g.createRadialGradient(x+w/2,y+h/2,h*0.2,x+w/2,y+h/2,w*0.7);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,0.85)');
   g.fillStyle=vg;g.fillRect(x,y,w,h);
   g.restore();
-  doorsView(x+h*0.38*0.5+90,y+h*0.56,h*0.38,dt);
+  if(!window._carDoors)doorsView(x+h*0.38*0.5+90,y+h*0.56,h*0.38,dt);
 }
 // ---- двери: схема машины сверху, открытые створки отходят в сторону и горят красным ----
 const DO={dFL:0,dFR:0,dRL:0,dRR:0,trunk:0,hood:0};
@@ -344,10 +345,100 @@ function frameModern(dt){
   lamps(546,1374,300);
 }
 
+// ---- двери прямо на фото машины (вид сзади). Координаты — в пикселях фото 560×475 ----
+const CDO={dFL:0,dFR:0,dRL:0,dRR:0,trunk:0,hood:0};
+function carDoors(ih,dt){
+  for(const k in CDO){const tg=S[k]?1:0;CDO[k]+=(tg-CDO[k])*Math.min(1,dt*4);if(Math.abs(tg-CDO[k])<0.005)CDO[k]=tg;}
+  const X=px=>px-280,Y=py=>py-ih;                       // фото → координаты сцены
+  const RED='rgba(255,59,59,',poly=(pts,fill,stroke,lw)=>{g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y)));g.closePath();
+    if(fill){g.fillStyle=fill;g.fill();}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||4;g.stroke();}};
+  g.save();g.lineJoin='round';g.shadowColor='#ff3b3b';
+  // капот: выглядывает из-за крыши спереди
+  if(CDO.hood>0.005){const k=CDO.hood,top=14-70*k;g.shadowBlur=20;
+    poly([[150,16],[410,16],[385,top],[175,top]],RED+(0.35*k)+')',RED+k+')',4);}
+  // багажник: проём темнеет, крышка поднимается вверх над крышей
+  if(CDO.trunk>0.005){const k=CDO.trunk,a=k*Math.PI*0.62,far=18+267*Math.cos(a),inset=15*Math.sin(a);
+    g.shadowBlur=0;poly([[96,20],[464,20],[476,288],[86,288]],`rgba(10,4,6,${0.85*k})`,RED+(0.7*k)+')',3);
+    g.shadowBlur=22;poly([[100,18],[460,18],[460-inset,far],[100+inset,far]],RED+(0.30*k)+')',RED+k+')',5);
+    // стекло на крышке
+    const gl=18+(far-18)*0.42;poly([[112,22],[448,22],[448-inset*0.5,gl],[112+inset*0.5,gl]],RED+(0.18*k)+')',null);}
+  // боковые двери: створка отходит в сторону от кузова. Передние — дальше от нас, поэтому меньше
+  const door=(k,side,hx,y0,y1,out,grow)=>{if(k<=0.005)return;
+    const x0=side<0?hx:560-hx,fx=x0+side*out*k,t=y0-grow*k,b=y1+grow*k,win=y0+(y1-y0)*0.38;
+    g.shadowBlur=18;poly([[x0,y0],[fx,t],[fx,b],[x0,y1]],RED+(0.32*k)+')',RED+k+')',4);
+    g.shadowBlur=0;poly([[x0,y0+4],[fx-side*4,t+6],[fx-side*4,win-(win-y0)*0.15*k],[x0,win]],RED+(0.2*k)+')',null);};
+  door(CDO.dFL,-1,48,105,285,62,6); door(CDO.dFR,1,48,105,285,62,6);
+  door(CDO.dRL,-1,26,85,318,105,22); door(CDO.dRR,1,26,85,318,105,22);
+  g.restore();
+}
+
+// ---- вид «в стиле Haval/Chery»: тонкие кольца, скорость крупно, машина в центре, карточки, цвет по режиму ECO ----
+let thC=[38,198,255],hPage=0,hPageT=0;
+function hTheme(dt){const tg=S.eco?[43,255,136]:[38,198,255];for(let i=0;i<3;i++)thC[i]+=(tg[i]-thC[i])*Math.min(1,dt*3);
+  return a=>`rgba(${thC.map(Math.round).join(',')},${a})`;}
+function hRing(cx,cy,r,frac,tc,ticks,max,label){
+  const a0=Math.PI*0.75,a1=Math.PI*2.25,a=a0+(a1-a0)*Math.max(0,Math.min(1,frac));
+  g.lineCap='round';g.lineWidth=6;g.strokeStyle='rgba(255,255,255,0.07)';g.beginPath();g.arc(cx,cy,r,a0,a1);g.stroke();
+  const gr=g.createLinearGradient(cx-r,cy+r,cx+r,cy-r);gr.addColorStop(0,tc(0.15));gr.addColorStop(1,tc(1));
+  g.strokeStyle=gr;g.lineWidth=7;g.shadowColor=tc(1);g.shadowBlur=22;g.beginPath();g.arc(cx,cy,r,a0,a);g.stroke();g.shadowBlur=0;
+  g.fillStyle='#fff';g.beginPath();g.arc(cx+Math.cos(a)*r,cy+Math.sin(a)*r,6,0,7);g.fill();
+  g.fillStyle='rgba(160,180,200,0.6)';g.font='18px system-ui';g.textAlign='center';g.textBaseline='middle';
+  for(let i=0;i<=ticks;i++){const t=a0+(a1-a0)*i/ticks;g.fillText(label(max*i/ticks),cx+Math.cos(t)*(r-30),cy+Math.sin(t)*(r-30));}
+}
+function hCard(x,y,w,h,tc,title,rows,pages,page){
+  g.fillStyle='rgba(255,255,255,0.035)';g.beginPath();g.roundRect(x,y,w,h,18);g.fill();
+  g.strokeStyle=tc(0.25);g.lineWidth=1.5;g.stroke();
+  g.textAlign='left';g.textBaseline='alphabetic';g.fillStyle=tc(0.9);g.font='bold 18px system-ui';g.fillText(title.toUpperCase(),x+22,y+32);
+  for(let i=0;i<pages;i++){g.fillStyle=i===page?tc(1):'rgba(255,255,255,0.15)';g.beginPath();g.arc(x+w-22-(pages-1-i)*16,y+26,4,0,7);g.fill();}
+  rows.forEach(([l,v,c],i)=>{const yy=y+72+i*38;g.font='20px system-ui';g.fillStyle='#7f93a8';g.textAlign='left';g.fillText(l,x+22,yy);
+    g.font='bold 26px system-ui';g.fillStyle=c||'#fff';g.textAlign='right';g.fillText(v,x+w-22,yy);});
+}
+function frameHaval(dt){
+  const tc=hTheme(dt);
+  const bg=g.createRadialGradient(960,360,100,960,360,1100);bg.addColorStop(0,'#0a1220');bg.addColorStop(1,'#020408');g.fillStyle=bg;g.fillRect(0,0,W,H);
+  // машина и дорога в центре
+  window._carDoors=true;scene(610,110,700,560,dt);window._carDoors=false;
+  // края центральной картинки плавно уходят в фон
+  {const fade=(x0,y0,x1,y1,w,h)=>{const gr=g.createLinearGradient(x0,y0,x1,y1);gr.addColorStop(0,'#08101c');gr.addColorStop(1,'rgba(8,16,28,0)');g.fillStyle=gr;g.fillRect(Math.min(x0,x1),Math.min(y0,y1),w,h);};
+   fade(610,0,750,0,140,720);fade(1310,0,1170,0,140,720);g.save();g.beginPath();g.rect(610,0,700,720);g.clip();fade(0,110,0,260,1920,150);fade(0,672,0,600,1920,72);g.restore();}
+  // верх: время, температура, режим
+  const now=new Date(),amb=S.ambient!=null?S.ambient:12;
+  g.textAlign='center';g.textBaseline='alphabetic';g.font='26px system-ui';g.fillStyle='#cfe0f0';
+  g.fillText(now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'     '+(amb>0?'+':'')+amb+'°C',960,52);
+  g.font='bold 18px system-ui';g.fillStyle=tc(1);g.fillText(S.eco?'ECO':'COMFORT',960,84);
+  // левое кольцо: скорость
+  hRing(310,300,215,S.speed/220,tc,11,220,v=>Math.round(v));
+  g.fillStyle='#fff';g.font='bold 120px system-ui';g.textAlign='center';g.textBaseline='middle';g.shadowColor=tc(0.8);g.shadowBlur=30;
+  g.fillText(Math.round(S.speed),310,290);g.shadowBlur=0;g.font='22px system-ui';g.fillStyle='#7f93a8';g.fillText('км/ч',310,365);
+  // правое кольцо: обороты + PRND
+  hRing(1610,300,215,S.rpm/7000,tc,7,7,v=>v);
+  g.fillStyle='#fff';g.font='bold 84px system-ui';g.fillText((S.rpm/1000).toFixed(1),1610,275);
+  g.font='20px system-ui';g.fillStyle='#7f93a8';g.fillText('×1000 об/мин',1610,330);
+  ['P','R','N','D'].forEach((c,i)=>{const on=S.sel===c;g.font=on?'bold 40px system-ui':'26px system-ui';
+    g.fillStyle=on?(c==='R'?'#ff3b3b':tc(1)):'rgba(160,180,200,0.35)';g.fillText(on&&c==='D'&&S.gear!=='N'?'D'+S.gear:c,1520+i*60,405);});
+  // карточки: листаются сами каждые 5 с
+  hPageT+=dt;if(hPageT>5){hPageT=0;hPage=(hPage+1)%2;}
+  const fl=S.fuelL!=null?S.fuelL:S.fuel*52,rng=S.avg>1?Math.round(fl/S.avg*100)+' км':'—';
+  const m=Math.floor(tripT/60),vs=tripT>60?Math.round(tripKm/(tripT/3600))+' км/ч':'—';
+  const inst=S.lph===0?'0.0':(S.l100!=null?S.l100.toFixed(1)+' л/100':S.lph.toFixed(1)+' л/ч');
+  if(hPage===0)hCard(90,550,440,150,tc,'Поездка',[['пройдено',tripKm.toFixed(1)+' км'],['в пути · ср. скорость',Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' · '+vs]],2,0);
+  else hCard(90,550,440,150,tc,'Расход',[['сейчас',inst],['средний',S.avg.toFixed(1)+' л/100']],2,1);
+  const tcol=S.temp<60?'#26c6ff':(S.temp<95?C.ok:C.warn),v=S.volt;
+  if(hPage===0)hCard(1390,550,440,150,tc,'Двигатель',[['охлаждающая',Math.round(S.temp)+'°C',tcol],['напряжение',v!=null?v.toFixed(1)+' В':'—']],2,0);
+  else hCard(1390,550,440,150,tc,'Топливо',[['в баке',Math.round(fl)+' л',S.fuel<1/3?C.warn:null],['запас хода',rng]],2,1);
+  // тонкие полоски топлива и температуры под кольцами
+  const bar=(x,y,w,f,c,ic)=>{g.fillStyle='rgba(255,255,255,0.08)';g.fillRect(x,y,w,5);g.fillStyle=c;g.shadowColor=c;g.shadowBlur=10;g.fillRect(x,y,w*Math.max(0,Math.min(1,f)),5);g.shadowBlur=0;
+    g.font='20px system-ui';g.textAlign='right';g.fillStyle='#7f93a8';g.fillText(ic,x-10,y+6);};
+  bar(230,500,200,S.fuel,S.fuel<1/3?C.warn:tc(1),'⛽');bar(1530,500,200,(S.temp-40)/90,tcol,'🌡');
+  lamps(650,1270,180);
+  g.textAlign='left';g.fillStyle=S.auto?'#2bff88':'#ffb300';g.font='18px system-ui';
+  g.fillText(isLive()?'● OBD'+((window._st||'').startsWith('CAN')?'  '+window._st:''):(S.auto?'● ДЕМО':'● РУЧНОЙ')+(window._st?'  '+window._st:''),20,30);
+}
+
 // ---- переключение вида: свайп влево/вправо, тап, клавиша M ----
 let view=0,viewPos=0;
 try{view=+localStorage.getItem('dashView')||0;viewPos=view;}catch(e){}
-function setView(v){view=(v+4)%4;try{localStorage.setItem('dashView',view);}catch(e){}}
+function setView(v){view=(v+5)%5;try{localStorage.setItem('dashView',view);}catch(e){}}
 let tx=null,ty=null;
 cv.addEventListener('touchstart',e=>{mt=Date.now();tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
 cv.addEventListener('touchend',e=>{if(tx==null)return;const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
@@ -358,11 +449,11 @@ addEventListener('keydown',e=>{if(e.key==='m'||e.key==='M'||e.key==='ь')setView
 function frame(dt){
   viewPos+=(view-viewPos)*Math.min(1,dt*8);
   if(Math.abs(view-viewPos)>2)viewPos=view; if(Math.abs(view-viewPos)<0.002)viewPos=view;
-  const drawView=(i,off,d)=>{curCar=CARS[i<2?0:1];g.save();g.translate(off,0);g.beginPath();g.rect(0,0,W,H);g.clip();(i%2?frameModern:frameClassic)(d);g.restore();};
+  const drawView=(i,off,d)=>{curCar=CARS[(i<2||i===4)?0:1];g.save();g.translate(off,0);g.beginPath();g.rect(0,0,W,H);g.clip();(i===4?frameHaval:(i%2?frameModern:frameClassic))(d);g.restore();};
   const i0=Math.floor(viewPos),f=viewPos-i0;
   if(f<0.002)drawView(i0,0,dt);
   else{drawView(i0,-f*W,f<0.5?dt:0);drawView(i0+1,(1-f)*W,f>=0.5?dt:0);}
-  for(let i=0;i<4;i++){g.fillStyle=Math.round(viewPos)===i?'#26c6ff':'#2a3a4c';g.beginPath();g.arc(915+i*30,712,5,0,7);g.fill();}
+  for(let i=0;i<5;i++){g.fillStyle=Math.round(viewPos)===i?'#26c6ff':'#2a3a4c';g.beginPath();g.arc(900+i*30,712,5,0,7);g.fill();}
 }
 // ---- контрольные лампы-значки (предпросмотр вариантов) ----
 const LC={red:'#ff3b3b',amber:'#ffb300',green:'#2bff88',blue:'#3d8bff',cyan:'#26c6ff'};
