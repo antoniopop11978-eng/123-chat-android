@@ -32,12 +32,18 @@ class CaptureActivity : Activity() {
     enum class T { TOGGLE, MULTI, SWEEP }
     data class Step(val group: String, val name: String, val type: T,
                     val off: String = "", val on: String = "",
-                    val pos: List<String> = emptyList(), val note: String = "")
+                    val pos: List<String> = emptyList(), val note: String = "", val reps: Int = 3)
 
     private fun tg(g: String, n: String, off: String, on: String, note: String = "") = Step(g, n, T.TOGGLE, off, on, note = note)
     private val ENG = "Двигатель заведён"
+    // ★ новое в этой сборке — то, что нужно снять с шины
+    private val NEW = "★ Новое"
 
     private val steps = listOf(
+        tg(NEW, "★ Кнопка ВВЕРХ на руле", "Отпусти кнопки на руле", "Нажми и держи кнопку ВВЕРХ на руле", "Зажигание включено"),
+        tg(NEW, "★ Кнопка ВНИЗ на руле", "Отпусти кнопки на руле", "Нажми и держи кнопку ВНИЗ на руле", "Зажигание включено"),
+        Step(NEW, "★ Руль: прямо, влево, вправо", T.MULTI, pos = listOf("Колёса прямо", "Руль до упора влево", "Руль до упора вправо"),
+            note = "Двигатель заведён, селектор в P. Держи руль неподвижно, пока идёт чтение", reps = 2),
         tg("Кузов", "Дверь водителя", "Закрой дверь водителя", "Открой дверь водителя"),
         tg("Кузов", "Дверь пассажира", "Закрой переднюю пассажирскую дверь", "Открой переднюю пассажирскую дверь"),
         tg("Кузов", "Задняя левая дверь", "Закрой заднюю левую дверь", "Открой заднюю левую дверь"),
@@ -148,17 +154,23 @@ class CaptureActivity : Activity() {
     private fun menu() {
         val done = steps.count { results.has(it.name) }
         val groups = steps.map { it.group }.distinct()
-        val items = arrayOf("Мастер: все шаги ($done/${steps.size} сделано)", "Мастер: только несделанные", "Выбрать блок…",
+        val nw = steps.filter { it.group == NEW }
+        // первый пункт — жёлтым: то, что нужно снять именно в этой сборке
+        val first = android.text.SpannableString("★ НОВОЕ в этой сборке: снять с шины (${nw.count { results.has(it.name) }}/${nw.size})").apply {
+            setSpan(android.text.style.ForegroundColorSpan(Color.rgb(255, 190, 0)), 0, length, 0)
+            setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, length, 0) }
+        val items = arrayOf<CharSequence>(first, "Мастер: все шаги ($done/${steps.size} сделано)", "Мастер: только несделанные", "Выбрать блок…",
             "Поездка: найти скорость, обороты, газ", "Прочитать щиток (пробег, конфигурация)", "Найти все ID на шине", "Сбросить результаты")
         AlertDialog.Builder(this).setTitle("Capture Master").setItems(items) { _, i ->
             when (i) {
-                0 -> run { runSteps(steps) }
-                1 -> run { runSteps(steps.filter { !results.has(it.name) }) }
-                2 -> AlertDialog.Builder(this).setItems(groups.toTypedArray()) { _, g -> run { runSteps(steps.filter { it.group == groups[g] }) } }.show()
-                3 -> run { trip() }
-                4 -> run { readCluster() }
-                5 -> run { discover(true) }
-                6 -> AlertDialog.Builder(this).setMessage("Стереть все найденные сигналы?").setPositiveButton("Да") { _, _ ->
+                0 -> run { runSteps(nw) }
+                1 -> run { runSteps(steps.filter { it.group != NEW }) }
+                2 -> run { runSteps(steps.filter { it.group != NEW && !results.has(it.name) }) }
+                3 -> AlertDialog.Builder(this).setItems(groups.toTypedArray()) { _, g -> run { runSteps(steps.filter { it.group == groups[g] }) } }.show()
+                4 -> run { trip() }
+                5 -> run { readCluster() }
+                6 -> run { discover(true) }
+                7 -> AlertDialog.Builder(this).setMessage("Стереть все найденные сигналы?").setPositiveButton("Да") { _, _ ->
                     results.keys().asSequence().toList().forEach { results.remove(it) }; save() }.setNegativeButton("Нет", null).show()
             }
         }.show()
@@ -268,11 +280,12 @@ class CaptureActivity : Activity() {
     private fun toggle(st: Step, head: String): JSONObject? {
         val offs = ArrayList<Snap>(); val ons = ArrayList<Snap>()
         var cand: Set<Int>? = null
-        for (rep in 1..3) {
-            if (prompt("$head · повтор $rep/3", st.off) == "skip") return null
-            big("$head · повтор $rep/3", "${st.off}\nНе трогай… читаю"); offs.add(snap(cand, label = "выкл"))
-            if (prompt("$head · повтор $rep/3", st.on) == "skip") return null
-            big("$head · повтор $rep/3", "${st.on}\nДержи… читаю"); ons.add(snap(cand, label = "вкл"))
+        val R = st.reps
+        for (rep in 1..R) {
+            if (prompt("$head · повтор $rep/$R", st.off) == "skip") return null
+            big("$head · повтор $rep/$R", "${st.off}\nНе трогай… читаю"); offs.add(snap(cand, label = "выкл"))
+            if (prompt("$head · повтор $rep/$R", st.on) == "skip") return null
+            big("$head · повтор $rep/$R", "${st.on}\nДержи… читаю"); ons.add(snap(cand, label = "вкл"))
             say("Отпусти")
             val c = bitCandidates(offs, ons)
             cand = c.map { it.first }.toSet()
@@ -311,11 +324,12 @@ class CaptureActivity : Activity() {
         if (st.note.isNotEmpty()) { big(head, st.note); say(st.note); if (waitTap("ГОТОВО — понял") == "skip") return null }
         val rounds = ArrayList<List<Snap>>()
         var cand: Set<Int>? = null
-        for (rep in 1..3) {
+        val R = st.reps
+        for (rep in 1..R) {
             val row = ArrayList<Snap>()
             for (p in st.pos) {
-                if (prompt("$head · круг $rep/3", "Поставь: $p") == "skip") return null
-                big("$head · круг $rep/3", "$p\nНе трогай… читаю"); row.add(snap(cand, label = p))
+                if (prompt("$head · круг $rep/$R", "Поставь: $p") == "skip") return null
+                big("$head · круг $rep/$R", "$p\nНе трогай… читаю"); row.add(snap(cand, label = p))
             }
             rounds.add(row)
             val c = byteCandidates(rounds, st.pos.size)

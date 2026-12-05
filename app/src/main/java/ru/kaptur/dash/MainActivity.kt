@@ -188,6 +188,20 @@ class MainActivity : Activity() {
     private var canErr = 0
     private var canTemp = false; private var canFuel = false; private var lowOn = false
     private val lastRaw = HashMap<Int, IntArray>()
+    private var lastSel = ""
+    // самообучение руля: упоры — по крайним значениям, середина — среднее при езде быстрее 40 км/ч (почти всегда прямо)
+    private var stMin = Int.MAX_VALUE; private var stMax = Int.MIN_VALUE; private var stMid = Double.NaN; private var stN = 0
+    private fun steerNorm(r: Int): Double? {
+        if (stMid.isNaN()) { stMin = prefs.getInt("stMin", Int.MAX_VALUE); stMax = prefs.getInt("stMax", Int.MIN_VALUE)
+            stMid = prefs.getFloat("stMid", Float.NaN).toDouble(); if (stMid.isNaN()) stMid = -1e9 }
+        if (r < stMin) stMin = r; if (r > stMax) stMax = r
+        if (speed > 40) stMid = if (stMid < -1e8) r.toDouble() else stMid + (r - stMid) * 0.02
+        if (++stN % 30 == 0) prefs.edit().putInt("stMin", stMin).putInt("stMax", stMax).putFloat("stMid", stMid.toFloat()).apply()
+        val mid = if (stMid < -1e8) (stMin + stMax) / 2.0 else stMid
+        val left = mid - stMin; val right = stMax - mid
+        if (left < 50 || right < 50) return null                            // ещё не видели упоров — не врём
+        return if (r >= mid) ((r - mid) / right).coerceAtMost(1.0) else ((r - mid) / left).coerceAtLeast(-1.0)
+    }
 
     /** Слушать шину с фильтром, пока не увидим все need или не выйдет время. Возвращает последний кадр по каждому ID. */
     private fun mon(out: OutputStream, inp: InputStream, filt: Int, mask: Int, maxMs: Long, need: Set<Int>): Map<Int, IntArray> {
@@ -227,6 +241,8 @@ class MainActivity : Activity() {
         m.putAll(mon(out, inp, 0x500, 0x700, 250, setOf(0x563, 0x564, 0x5D7, 0x5DA, 0x5DE)))
         if (n % 2 == 0) { m.putAll(mon(out, inp, 0x211, 0x7FF, 200, setOf(0x211))); m.putAll(mon(out, inp, 0x4F8, 0x7FF, 300, setOf(0x4F8))) }
         if (n % 3 == 0) m.putAll(mon(out, inp, 0x66A, 0x7FF, 500, setOf(0x66A)))
+        // руль: на заднем ходу — каждый круг (линии траектории), иначе изредка — для самообучения середины
+        if (lastSel == "R" || n % 5 == 0) m.putAll(mon(out, inp, 0x0C6, 0x7FF, 150, setOf(0x0C6)))
         if (n % 15 == 0) m.putAll(mon(out, inp, 0x600, 0x700, 3500, setOf(0x666, 0x699, 0x6FB)))
         cmd(out, inp, "ATCF000", 500); cmd(out, inp, "ATCM000", 500); cmd(out, inp, "ATAR", 500)
         cmd(out, inp, "ATCAF1", 500); cmd(out, inp, "ATH0", 500)
@@ -248,7 +264,9 @@ class MainActivity : Activity() {
                 o.put("trunk", d[4] and 0x08 != 0); o.put("hood", d[6] and 0x40 != 0)
             }
         }
-        m[0x3F7]?.let { d -> when (d[0]) { 0x08 -> "P"; 0x10 -> "R"; 0x18 -> "N"; 0x20 -> "D"; else -> if (d[0] > 0x20) "D" else null }?.let { o.put("sel", it) }; o.put("selRaw", d[0]) }
+        m[0x3F7]?.let { d -> when (d[0]) { 0x08 -> "P"; 0x10 -> "R"; 0x18 -> "N"; 0x20 -> "D"; else -> if (d[0] > 0x20) "D" else null }?.let { o.put("sel", it); lastSel = it }; o.put("selRaw", d[0]) }
+        // угол руля: 0C6 байты 1–2 (байт 2 старший, со знаком). Масштаб и середина — самообучение
+        m[0x0C6]?.let { d -> if (d.size >= 3) { var r = (d[2] shl 8) or d[1]; if (r > 32767) r -= 65536; o.put("steerRaw", r); steerNorm(r)?.let { o.put("steer", it) } } }
         bit(m, 0x5DE, 0, 0x10)?.let { o.put("fogR", it) }
         bit(m, 0x5DE, 7, 0x01)?.let { o.put("eco", it) }
         // дальний: оба бита 0x08 и 0x20 вместе и только при включённом свете (один бит 0x08 горел постоянно)
@@ -258,7 +276,7 @@ class MainActivity : Activity() {
         // сырые байты для диагностики (дальний, топливо, круиз) — держим последние, т.к. часть кадров читается не каждый цикл
         m.forEach { (id, d) -> lastRaw[id] = d }
         fun hx(id: Int, vararg bs: Int) = lastRaw[id]?.let { d -> bs.joinToString("") { b -> if (b < d.size) "%02X".format(d[b]) else "--" } } ?: "--"
-        status("CAN ✓ 563:${hx(0x563, 0, 1)} 211:${hx(0x211, 5, 6)} 66A:${hx(0x66A, 0)} 303:${hx(0x303, 1)} 6FB:${hx(0x6FB, 0, 1, 2, 3)} $src др${if (System.currentTimeMillis() - thrAt < 3000) thr.toInt().toString() else "—"}")
+        status("CAN ✓ 563:${hx(0x563, 0, 1)} 211:${hx(0x211, 5, 6)} 66A:${hx(0x66A, 0)} 303:${hx(0x303, 1)} 0C6:${hx(0x0C6, 0, 1, 2)} 6FB:${hx(0x6FB, 0, 1, 2, 3)} $src др${if (System.currentTimeMillis() - thrAt < 3000) thr.toInt().toString() else "—"}")
         m[0x5DA]?.let { o.put("temp", it[0] - 40); canTemp = true }
         m[0x5D7]?.let { d -> if (d.size >= 6) { val v = (d[2].toLong() shl 24) or (d[3].toLong() shl 16) or (d[4].toLong() shl 8) or d[5].toLong(); if (v > 0) o.put("odo", v / 1600.0) } }
         m[0x211]?.let { d -> if (d.size >= 6) { o.put("park", d[5] and 0x20 != 0); lowOn = d[5] and 0x08 != 0; o.put("low", lowOn) } }

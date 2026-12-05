@@ -435,6 +435,33 @@ function frameHaval(dt){
   g.fillText(isLive()?'● OBD'+((window._st||'').startsWith('CAN')?'  '+window._st:''):(S.auto?'● ДЕМО':'● РУЧНОЙ')+(window._st?'  '+window._st:''),20,30);
 }
 
+
+// ---- задний ход: линии траектории, гнутся вместе с рулём (S.steer −1..1, самообучение в приложении) ----
+let parkA=0,steerS=0;
+function parkOverlay(dt){
+  parkA+=((S.sel==='R'?1:0)-parkA)*Math.min(1,dt*6);if(parkA<0.01)return;
+  const live=isLive(),st=live?(typeof S.steer==='number'?S.steer:null):Math.sin(t*0.7);
+  steerS+=((st==null?0:st)-steerS)*Math.min(1,dt*5);
+  const x0=560,y0=40,w=800,h=560,cx=x0+w/2,by=y0+h-20,ty=y0+150;
+  g.save();g.globalAlpha=parkA;
+  g.fillStyle='rgba(3,6,11,0.92)';g.beginPath();g.roundRect(x0,y0,w,h,24);g.fill();
+  g.strokeStyle='rgba(255,59,59,0.5)';g.lineWidth=2;g.stroke();
+  g.textAlign='center';g.textBaseline='alphabetic';g.font='bold 30px system-ui';g.fillStyle='#ff3b3b';g.fillText('ЗАДНИЙ ХОД',cx,y0+50);
+  // точка траектории: глубина k (0 — бампер, 1 — дальше всего), сторона sd (−1 левая линия, 1 правая)
+  const P=(k,sd)=>{const half=250-140*k,y=by-(by-ty)*k,bend=steerS*230*k*k;return [cx+sd*half+bend,y];};
+  const seg=(k0,k1,col,lw)=>{for(const sd of[-1,1]){g.beginPath();for(let i=0;i<=12;i++){const k=k0+(k1-k0)*i/12,[x,y]=P(k,sd);i?g.lineTo(x,y):g.moveTo(x,y);}
+    g.strokeStyle=col;g.lineWidth=lw;g.shadowColor=col;g.shadowBlur=14;g.stroke();}};
+  seg(0,0.28,'#ff3b3b',7);seg(0.28,0.55,'#ffb300',6);seg(0.55,1,'#2bff88',5);
+  [[0.28,'#ff3b3b','0.5 м'],[0.55,'#ffb300','1 м'],[1,'#2bff88','2 м']].forEach(([k,c,l])=>{const a=P(k,-1),b=P(k,1);
+    g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(a[0]+26,a[1]);g.moveTo(b[0],b[1]);g.lineTo(b[0]-26,b[1]);g.strokeStyle=c;g.lineWidth=5;g.stroke();
+    g.shadowBlur=0;g.font='18px system-ui';g.fillStyle=c;g.textAlign='left';g.fillText(l,b[0]+12,b[1]+6);});
+  g.shadowBlur=0;
+  // бампер
+  g.fillStyle='#2a3a4c';g.beginPath();g.roundRect(cx-270,by+2,540,14,7);g.fill();
+  if(st==null){g.font='20px system-ui';g.fillStyle='#7f93a8';g.textAlign='center';
+    g.fillText('руль: учусь — выкрути руль до упора влево и вправо',cx,y0+86);}
+  g.restore();
+}
 // ---- переключение вида: свайп влево/вправо, тап, клавиша M ----
 let view=0,viewPos=0;
 try{view=+localStorage.getItem('dashView')||0;viewPos=view;}catch(e){}
@@ -454,6 +481,7 @@ function frame(dt){
   if(f<0.002)drawView(i0,0,dt);
   else{drawView(i0,-f*W,f<0.5?dt:0);drawView(i0+1,(1-f)*W,f>=0.5?dt:0);}
   for(let i=0;i<5;i++){g.fillStyle=Math.round(viewPos)===i?'#26c6ff':'#2a3a4c';g.beginPath();g.arc(900+i*30,712,5,0,7);g.fill();}
+  parkOverlay(dt);
 }
 // ---- контрольные лампы-значки (предпросмотр вариантов) ----
 const LC={red:'#ff3b3b',amber:'#ffb300',green:'#2bff88',blue:'#3d8bff',cyan:'#26c6ff'};
