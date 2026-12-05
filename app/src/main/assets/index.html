@@ -32,7 +32,10 @@ addEventListener('keydown',e=>{keys[e.key]=true;
   if(e.key===' ')S.auto=!S.auto;
   const sm={p:'P',r:'R',n:'N',d:'D','з':'P','к':'R','т':'N','в':'D'};if(sm[e.key])S.sel=sm[e.key];
   if(e.key==='l'||e.key==='д')S.low=!S.low;
-  if(e.key==='h'||e.key==='р')S.high=!S.high;});
+  if(e.key==='h'||e.key==='р')S.high=!S.high;
+  // демо дверей: 1-4 двери, 5 багажник, 6 капот; c — круиз/ограничитель
+  const dk={'1':'dFL','2':'dFR','3':'dRL','4':'dRR','5':'trunk','6':'hood'};if(dk[e.key])S[dk[e.key]]=!S[dk[e.key]];
+  if(e.key==='c'||e.key==='с')S.cruise=S.cruise==='cruise'?'limit':(S.cruise==='limit'?null:'cruise');});
 addEventListener('keyup',e=>keys[e.key]=false);
 
 // ---- демо-логика ----
@@ -168,6 +171,40 @@ function scene(x,y,w,h,dt){
   // туман/виньетка
   const vg=g.createRadialGradient(x+w/2,y+h/2,h*0.2,x+w/2,y+h/2,w*0.7);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,0.85)');
   g.fillStyle=vg;g.fillRect(x,y,w,h);
+  g.restore();
+  doorsView(x+h*0.42*0.5+30,y+h*0.56,h*0.42,dt);
+}
+// ---- двери: схема машины сверху, открытые створки отходят в сторону и горят красным ----
+const DO={dFL:0,dFR:0,dRL:0,dRR:0,trunk:0,hood:0};
+function doorsView(cx,cy,L,dt){
+  let any=false;
+  for(const k in DO){const tg=S[k]?1:0;DO[k]+=(tg-DO[k])*Math.min(1,dt*5);if(Math.abs(tg-DO[k])<0.01)DO[k]=tg;if(DO[k]>0.01)any=true;}
+  if(!any)return;
+  const Wd=L*0.44,RED='#ff3b3b',GREY='#5d7085';
+  const yH=-L*0.2,yD0=-L*0.17,yD1=L*0.05,yD2=L*0.27,yT=L*0.33;
+  g.save();g.translate(cx,cy);g.lineCap='round';g.lineJoin='round';
+  // подложка
+  g.fillStyle='rgba(5,8,13,0.8)';g.strokeStyle='rgba(255,59,59,0.35)';g.lineWidth=2;
+  g.beginPath();g.roundRect(-Wd/2-L*0.26,-L/2-L*0.12,Wd+L*0.52,L*1.24,18);g.fill();g.stroke();
+  // кузов
+  g.fillStyle='#0f1a26';g.strokeStyle=GREY;g.lineWidth=3;
+  g.beginPath();g.roundRect(-Wd/2,-L/2,Wd,L,Wd*0.32);g.fill();g.stroke();
+  // крыша/стёкла
+  g.strokeStyle='#2a3a4c';g.lineWidth=2;g.beginPath();g.roundRect(-Wd/2+Wd*0.13,yD0,Wd*0.74,yD2-yD0,8);g.stroke();
+  // капот и багажник: заливка красным при открытии
+  const flap=(k,y0,y1,r0,r1)=>{if(k<=0.01)return;g.save();g.globalAlpha=k;g.fillStyle='rgba(255,59,59,0.55)';g.shadowColor=RED;g.shadowBlur=20;
+    g.beginPath();g.roundRect(-Wd/2+3,y0,Wd-6,y1-y0,[r0,r0,r1,r1]);g.fill();g.restore();};
+  flap(DO.hood,-L/2+3,yH,Wd*0.3,4);
+  flap(DO.trunk,yT,L/2-3,4,Wd*0.3);
+  g.strokeStyle=GREY;g.lineWidth=2;g.beginPath();g.moveTo(-Wd/2,yH);g.lineTo(Wd/2,yH);g.moveTo(-Wd/2,yT);g.lineTo(Wd/2,yT);g.stroke();
+  // двери: петля спереди, створка поворачивается наружу
+  const door=(k,side,y0,y1)=>{const len=y1-y0,a=k*0.95,hx=side*Wd/2;
+    if(k>0.01){g.strokeStyle='#05080d';g.lineWidth=6;g.beginPath();g.moveTo(hx,y0+3);g.lineTo(hx,y1-3);g.stroke();}
+    g.strokeStyle=k>0.01?RED:GREY;g.lineWidth=k>0.01?7:3;if(k>0.01){g.shadowColor=RED;g.shadowBlur=18;}
+    g.beginPath();g.moveTo(hx,y0+3);g.lineTo(hx+side*Math.sin(a)*(len-6),y0+3+Math.cos(a)*(len-6));g.stroke();g.shadowBlur=0;};
+  door(DO.dFL,-1,yD0,yD1);door(DO.dFR,1,yD0,yD1);door(DO.dRL,-1,yD1,yD2);door(DO.dRR,1,yD1,yD2);
+  // стрелка «вперёд»
+  g.fillStyle=GREY;g.beginPath();g.moveTo(0,-L/2-L*0.09);g.lineTo(-8,-L/2-L*0.03);g.lineTo(8,-L/2-L*0.03);g.fill();
   g.restore();
 }
 function frameClassic(dt){
@@ -330,7 +367,9 @@ function frame(dt){
 function lamps(){
   if(!isLive())return;
   const L=[];
-  if(S.door)L.push(['🚪 '+(S.doors||'дверь'),'#ff3b3b']);
+  if(S.door)L.push(['🚪 ОТКРЫТО','#ff3b3b']);
+  if(S.cruise==='cruise')L.push(['⏲ КРУИЗ','#2bff88']);
+  if(S.cruise==='limit')L.push(['⏲ ОГРАНИЧИТЕЛЬ','#ffb300']);
   if(S.hand)L.push(['(P) РУЧНИК','#ff3b3b']);
   if(S.high)L.push(['ДАЛЬНИЙ','#3d8bff']);
   if(S.fogR)L.push(['ПТФ ЗАД','#ffb300']);

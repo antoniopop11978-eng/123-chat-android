@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private var oilOk = true; private var mafOk = true; private var rateOk = true; private var thr = 0.0; private var lphS = 0.0; private var avgL = 0.0; private var avgKm = 0.0; private var lastT = 0L
     private fun dtH(): Double { val now = System.currentTimeMillis(); val d = if (lastT == 0L) 0.0 else (now - lastT) / 3600000.0; lastT = now; return d }
     private val fuelHist = ArrayDeque<Pair<Long, Double>>()
+    private var rateFail = 0; private var mafFail = 0; private var thrMin = 100.0; private var src = "—"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
@@ -185,6 +186,7 @@ class MainActivity : Activity() {
     @Volatile private var canOk = true
     private var canErr = 0
     private var canTemp = false; private var canFuel = false; private var lowOn = false
+    private val lastRaw = HashMap<Int, IntArray>()
 
     /** Слушать шину с фильтром, пока не увидим все need или не выйдет время. Возвращает последний кадр по каждому ID. */
     private fun mon(out: OutputStream, inp: InputStream, filt: Int, mask: Int, maxMs: Long, need: Set<Int>): Map<Int, IntArray> {
@@ -223,6 +225,7 @@ class MainActivity : Activity() {
         m.putAll(mon(out, inp, 0x300, 0x700, 250, setOf(0x350, 0x3F7)))
         m.putAll(mon(out, inp, 0x500, 0x700, 250, setOf(0x563, 0x564, 0x5D7, 0x5DA, 0x5DE)))
         if (n % 2 == 0) { m.putAll(mon(out, inp, 0x211, 0x7FF, 200, setOf(0x211))); m.putAll(mon(out, inp, 0x4F8, 0x7FF, 300, setOf(0x4F8))) }
+        if (n % 3 == 0) m.putAll(mon(out, inp, 0x66A, 0x7FF, 500, setOf(0x66A)))
         if (n % 15 == 0) m.putAll(mon(out, inp, 0x600, 0x700, 3500, setOf(0x666, 0x699, 0x6FB)))
         cmd(out, inp, "ATCF000", 500); cmd(out, inp, "ATCM000", 500); cmd(out, inp, "ATAR", 500)
         cmd(out, inp, "ATCAF1", 500); cmd(out, inp, "ATH0", 500)
@@ -238,6 +241,10 @@ class MainActivity : Activity() {
                 if (d[7] and 0x08 != 0) doors.add("задняя лев."); if (d[7] and 0x02 != 0) doors.add("задняя пр.")
                 if (d[4] and 0x08 != 0) doors.add("багажник"); if (d[6] and 0x40 != 0) doors.add("капот")
                 o.put("door", doors.isNotEmpty()); o.put("doors", doors.joinToString(", "))
+                // по отдельности — для схемы дверей на приборке
+                o.put("dFL", d[6] and 0x20 != 0); o.put("dFR", d[6] and 0x08 != 0)
+                o.put("dRL", d[7] and 0x08 != 0); o.put("dRR", d[7] and 0x02 != 0)
+                o.put("trunk", d[4] and 0x08 != 0); o.put("hood", d[6] and 0x40 != 0)
             }
         }
         m[0x3F7]?.let { d -> when (d[0]) { 0x08 -> "P"; 0x10 -> "R"; 0x18 -> "N"; 0x20 -> "D"; else -> if (d[0] > 0x20) "D" else null }?.let { o.put("sel", it) }; o.put("selRaw", d[0]) }
@@ -245,9 +252,12 @@ class MainActivity : Activity() {
         bit(m, 0x5DE, 7, 0x01)?.let { o.put("eco", it) }
         // дальний: оба бита 0x08 и 0x20 вместе и только при включённом свете (один бит 0x08 горел постоянно)
         m[0x563]?.let { d -> o.put("high", (d[0] and 0x28) == 0x28 && (m[0x211]?.let { it.size >= 6 && it[5] and 0x08 != 0 } ?: lowOn)) }
-        // ремень пока не выводим — в движении бит ведёт себя иначе, чем стоя; показываем сырое значение для проверки
-        val raw = listOf(0x563 to 0, 0x564 to 0, 0x211 to 5).joinToString(" ") { (id, b) -> m[id]?.let { d -> if (b < d.size) "%03X:%02X".format(id, d[b]) else null } ?: "%03X:--".format(id) }
-        status("CAN ✓  $raw")
+        // круиз/ограничитель: 66A байт 0 — 0x20 выкл, 0x25 круиз, 0x22 ограничитель (найдено Capture Master)
+        m[0x66A]?.let { d -> o.put("cruise", when (d[0] and 0x07) { 5 -> "cruise"; 2 -> "limit"; else -> "off" }) }
+        // сырые байты для диагностики (дальний, топливо, круиз) — держим последние, т.к. часть кадров читается не каждый цикл
+        m.forEach { (id, d) -> lastRaw[id] = d }
+        fun hx(id: Int, vararg bs: Int) = lastRaw[id]?.let { d -> bs.joinToString("") { b -> if (b < d.size) "%02X".format(d[b]) else "--" } } ?: "--"
+        status("CAN ✓ 563:${hx(0x563, 0, 1)} 211:${hx(0x211, 5, 6)} 66A:${hx(0x66A, 0)} 6FB:${hx(0x6FB, 0, 1, 2, 3)} $src др${thr.toInt()}")
         m[0x5DA]?.let { o.put("temp", it[0] - 40); canTemp = true }
         m[0x5D7]?.let { d -> if (d.size >= 6) { val v = (d[2].toLong() shl 24) or (d[3].toLong() shl 16) or (d[4].toLong() shl 8) or d[5].toLong(); if (v > 0) o.put("odo", v / 1600.0) } }
         m[0x211]?.let { d -> if (d.size >= 6) { o.put("park", d[5] and 0x20 != 0); lowOn = d[5] and 0x08 != 0; o.put("low", lowOn) } }
@@ -268,24 +278,28 @@ class MainActivity : Activity() {
             val dt = dtH()
             var mafGs: Double? = null
             var direct: Double? = null                                          // PID 0x5E — расход топлива л/ч прямо от ЭБУ
-            if (rateOk) { val r = pid(out, inp, 0x5E); if (r != null) direct = (r[0] * 256 + r[1]) / 20.0 else rateOk = false }
-            if (direct == null && mafOk) { val r = pid(out, inp, 0x10); if (r != null) mafGs = (r[0] * 256 + r[1]) / 100.0 else mafOk = false }
+            // источник отключаем только после 5 неответов подряд (раньше хватало одного сбоя — и до перезапуска считалось по оценке)
+            if (rateOk) { val r = pid(out, inp, 0x5E); if (r != null) { direct = (r[0] * 256 + r[1]) / 20.0; rateFail = 0 } else if (++rateFail >= 5) rateOk = false }
+            if (direct == null && mafOk) { val r = pid(out, inp, 0x10); if (r != null) { mafGs = (r[0] * 256 + r[1]) / 100.0; mafFail = 0 } else if (++mafFail >= 5) mafOk = false }
+            src = when { direct != null -> "5E"; mafGs != null -> "MAF"; else -> "MAP" }
             if (direct == null && mafGs == null) {
                 pid(out, inp, 0x0B)?.let { map = it[0].toDouble() }
                 if (n % 5 == 0) pid(out, inp, 0x0F)?.let { iat = it[0] - 40.0 }
                 if (map > 0) mafGs = rpm * map / (iat + 273.15) / 120.0 * DISP_L * VE * 28.97 / 8.314
             }
-            if (n % 2 == 0) pid(out, inp, 0x11)?.let { thr = it[0] * 100.0 / 255 }
+            if (n % 2 == 0) pid(out, inp, 0x11)?.let { thr = it[0] * 100.0 / 255; if (rpm > 500 && thr < thrMin) thrMin = thr }
+            var v = 0.0
             if (rpm > 300 && (direct != null || mafGs != null)) {
                 val raw = direct ?: (mafGs!! * 3600.0 / (14.7 * 745.0))      // л/ч
-                val cut = thr < 2.0 && rpm > 1100 && speed > 10                 // газ отпущен на ходу = отсечка
-                val v = if (cut) 0.0 else raw
-                lphS += (v - lphS) * (if (v > lphS) 0.7 else 0.4)               // быстро вверх при газе, плавнее вниз
+                // отсечка: газ отпущен на ходу. Закрытый дроссель показывает не 0%, а свой минимум — считаем от него
+                val cut = thr < thrMin + 1.5 && rpm > 1100 && speed > 10
+                v = if (cut) 0.0 else raw
+                lphS += (v - lphS) * 0.5                                        // одинаково вверх и вниз — без завышения
                 o.put("lph", if (cut) 0.0 else lphS)
                 o.put("l100", if (speed > 10) lphS / speed * 100 else JSONObject.NULL)
             }
-            // средний — за всю поездку, включая холостой ход
-            avgL += lphS * dt; avgKm += speed * dt
+            // средний — за всю поездку, включая холостой ход; копим несглаженное значение
+            avgL += v * dt; avgKm += speed * dt
             if (avgKm > 0.2) o.put("avg", avgL / avgKm * 100)
             if (n % 10 == 0) {
                 if (!canTemp) pid(out, inp, 0x05)?.let { o.put("temp", it[0] - 40) }
