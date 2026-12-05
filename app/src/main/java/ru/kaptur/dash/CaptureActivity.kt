@@ -32,27 +32,13 @@ class CaptureActivity : Activity() {
     enum class T { TOGGLE, MULTI, SWEEP }
     data class Step(val group: String, val name: String, val type: T,
                     val off: String = "", val on: String = "",
-                    val pos: List<String> = emptyList(), val note: String = "", val reps: Int = 3)
+                    val pos: List<String> = emptyList(), val note: String = "")
 
-    private fun tg(g: String, n: String, off: String, on: String, note: String = "", reps: Int = 3) = Step(g, n, T.TOGGLE, off, on, note = note, reps = reps)
+    private fun tg(g: String, n: String, off: String, on: String, note: String = "") = Step(g, n, T.TOGGLE, off, on, note = note)
     private val ENG = "Двигатель заведён"
-    // «Проверка стоя»: всё на заведённом двигателе, 5 повторов — чтобы отсеять кадры, которые меняются сами по себе
-    private val CHK = "Проверка стоя"
-    private val ENG5 = "Двигатель заведён, селектор в P. Повторов 5 — так меньше ложных находок"
 
     private val steps = listOf(
-        tg(CHK, "Ближний (заведён)", "Выключи свет: переключатель в ноль", "Включи ближний свет", ENG5, 5),
-        tg(CHK, "Дальний (заведён)", "Горит ближний, дальний выключен", "Включи дальний: рычаг от себя", ENG5, 5),
-        Step(CHK, "Круиз/ограничитель (заведён)", T.MULTI, pos = listOf("Выключено", "Круиз", "Ограничитель"),
-            note = "$ENG5. Переключай режим клавишей круиза/ограничителя", reps = 4),
-        tg(CHK, "Обогрев руля (заведён)", "Обогрев руля выключен", "Включи обогрев руля", ENG5, 5),
-        tg(CHK, "Обогрев лобового (заведён)", "Обогрев лобового выключен", "Включи обогрев лобового стекла", ENG5, 5),
-        tg(CHK, "Кондиционер (заведён)", "Кондиционер выключен", "Включи кондиционер, кнопка A/C", ENG5, 5),
-        tg(CHK, "Печка вкл/выкл (заведён)", "Выключи вентилятор печки полностью", "Включи вентилятор печки на любую скорость", ENG5, 5),
-        tg(CHK, "Передние ПТФ (заведён)", "Горит ближний, передние противотуманки выключены", "Включи передние противотуманки", ENG5, 5),
-        Step(CHK, "Ручной режим 1–3 (заведён)", T.MULTI, pos = listOf("1", "2", "3"),
-            note = "$ENG5. Нога на тормозе! Переведи селектор в ручной режим и ставь передачу", reps = 4),
-        tg(CHK, "Дворники 2-я скорость (заведён)", "Дворники выключены", "Включи вторую скорость дворников", ENG5, 5),        tg("Кузов", "Дверь водителя", "Закрой дверь водителя", "Открой дверь водителя"),
+        tg("Кузов", "Дверь водителя", "Закрой дверь водителя", "Открой дверь водителя"),
         tg("Кузов", "Дверь пассажира", "Закрой переднюю пассажирскую дверь", "Открой переднюю пассажирскую дверь"),
         tg("Кузов", "Задняя левая дверь", "Закрой заднюю левую дверь", "Открой заднюю левую дверь"),
         tg("Кузов", "Задняя правая дверь", "Закрой заднюю правую дверь", "Открой заднюю правую дверь"),
@@ -162,20 +148,17 @@ class CaptureActivity : Activity() {
     private fun menu() {
         val done = steps.count { results.has(it.name) }
         val groups = steps.map { it.group }.distinct()
-        val chk = steps.filter { it.group == CHK }
-        val items = arrayOf("Проверка стоя: свет, круиз, обогревы, кондиционер, печка (${chk.count { results.has(it.name) }}/${chk.size})",
-            "Мастер: все шаги ($done/${steps.size} сделано)", "Мастер: только несделанные", "Выбрать блок…",
+        val items = arrayOf("Мастер: все шаги ($done/${steps.size} сделано)", "Мастер: только несделанные", "Выбрать блок…",
             "Поездка: найти скорость, обороты, газ", "Прочитать щиток (пробег, конфигурация)", "Найти все ID на шине", "Сбросить результаты")
         AlertDialog.Builder(this).setTitle("Capture Master").setItems(items) { _, i ->
             when (i) {
-                0 -> run { runSteps(chk) }
-                1 -> run { runSteps(steps.filter { it.group != CHK }) }
-                2 -> run { runSteps(steps.filter { it.group != CHK && !results.has(it.name) }) }
-                3 -> AlertDialog.Builder(this).setItems(groups.toTypedArray()) { _, g -> run { runSteps(steps.filter { it.group == groups[g] }) } }.show()
-                4 -> run { trip() }
-                5 -> run { readCluster() }
-                6 -> run { discover(true) }
-                7 -> AlertDialog.Builder(this).setMessage("Стереть все найденные сигналы?").setPositiveButton("Да") { _, _ ->
+                0 -> run { runSteps(steps) }
+                1 -> run { runSteps(steps.filter { !results.has(it.name) }) }
+                2 -> AlertDialog.Builder(this).setItems(groups.toTypedArray()) { _, g -> run { runSteps(steps.filter { it.group == groups[g] }) } }.show()
+                3 -> run { trip() }
+                4 -> run { readCluster() }
+                5 -> run { discover(true) }
+                6 -> AlertDialog.Builder(this).setMessage("Стереть все найденные сигналы?").setPositiveButton("Да") { _, _ ->
                     results.keys().asSequence().toList().forEach { results.remove(it) }; save() }.setNegativeButton("Нет", null).show()
             }
         }.show()
@@ -285,12 +268,11 @@ class CaptureActivity : Activity() {
     private fun toggle(st: Step, head: String): JSONObject? {
         val offs = ArrayList<Snap>(); val ons = ArrayList<Snap>()
         var cand: Set<Int>? = null
-        val R = st.reps
-        for (rep in 1..R) {
-            if (prompt("$head · повтор $rep/$R", st.off) == "skip") return null
-            big("$head · повтор $rep/$R", "${st.off}\nНе трогай… читаю"); offs.add(snap(cand, label = "выкл"))
-            if (prompt("$head · повтор $rep/$R", st.on) == "skip") return null
-            big("$head · повтор $rep/$R", "${st.on}\nДержи… читаю"); ons.add(snap(cand, label = "вкл"))
+        for (rep in 1..3) {
+            if (prompt("$head · повтор $rep/3", st.off) == "skip") return null
+            big("$head · повтор $rep/3", "${st.off}\nНе трогай… читаю"); offs.add(snap(cand, label = "выкл"))
+            if (prompt("$head · повтор $rep/3", st.on) == "skip") return null
+            big("$head · повтор $rep/3", "${st.on}\nДержи… читаю"); ons.add(snap(cand, label = "вкл"))
             say("Отпусти")
             val c = bitCandidates(offs, ons)
             cand = c.map { it.first }.toSet()
@@ -329,12 +311,11 @@ class CaptureActivity : Activity() {
         if (st.note.isNotEmpty()) { big(head, st.note); say(st.note); if (waitTap("ГОТОВО — понял") == "skip") return null }
         val rounds = ArrayList<List<Snap>>()
         var cand: Set<Int>? = null
-        val R = st.reps
-        for (rep in 1..R) {
+        for (rep in 1..3) {
             val row = ArrayList<Snap>()
             for (p in st.pos) {
-                if (prompt("$head · круг $rep/$R", "Поставь: $p") == "skip") return null
-                big("$head · круг $rep/$R", "$p\nНе трогай… читаю"); row.add(snap(cand, label = p))
+                if (prompt("$head · круг $rep/3", "Поставь: $p") == "skip") return null
+                big("$head · круг $rep/3", "$p\nНе трогай… читаю"); row.add(snap(cand, label = p))
             }
             rounds.add(row)
             val c = byteCandidates(rounds, st.pos.size)
