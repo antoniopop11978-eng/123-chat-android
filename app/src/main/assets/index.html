@@ -400,6 +400,13 @@ function ico(kind,x,y,s,col){ // s — размер значка (px), цент�
   }else if(kind==='defrost'){ // обогрев заднего стекла: окно + волнистые стрелки
     P();g.roundRect(-18,-6,36,20,4);g.stroke();
     for(const dx of[-8,0,8]){P();g.moveTo(dx,-8);g.bezierCurveTo(dx-4,-12,dx+4,-15,dx,-20);g.stroke();}
+  }else if(kind==='wheel'){ // обогрев руля: руль + волны
+    P();g.arc(0,6,14,0,7);g.stroke();P();g.arc(0,6,3,0,7);g.fill();
+    P();g.moveTo(-14,6);g.lineTo(-3,6);g.moveTo(3,6);g.lineTo(14,6);g.moveTo(0,9);g.lineTo(0,20);g.stroke();
+    for(const dx of[-8,0,8]){P();g.moveTo(dx,-11);g.bezierCurveTo(dx-4,-14,dx+4,-17,dx,-21);g.stroke();}
+  }else if(kind==='ws'){ // обогрев лобового: выпуклое стекло + волны
+    P();g.moveTo(-20,14);g.quadraticCurveTo(0,-2,20,14);g.lineTo(16,-4);g.quadraticCurveTo(0,-14,-16,-4);g.closePath();g.stroke();
+    for(const dx of[-7,0,7]){P();g.moveTo(dx,9);g.bezierCurveTo(dx-3,5,dx+3,2,dx,-3);g.stroke();}
   }else if(kind==='cruise'||kind==='limit'){ // спидометр со стрелкой
     P();g.arc(0,6,17,Math.PI*1.05,Math.PI*1.95);g.stroke();
     P();g.moveTo(0,6);g.lineTo(9,-6);g.stroke();P();g.arc(0,6,3,0,7);g.fill();
@@ -421,6 +428,8 @@ function lampList(){
   if(S.eco)info.push(['eco',LC.green]);
   if(S.ac)info.push(['ac',LC.cyan]);
   if(S.defrost)info.push(['defrost',LC.amber]);
+  if(S.wsHeat)info.push(['ws',LC.amber]);
+  if(S.wheelHeat)info.push(['wheel',LC.amber]);
   return {warn,info};
 }
 // контрольные лампы-значки (горят только включённые): слева предупреждения, справа режимы — колонками по краям дороги

@@ -223,7 +223,7 @@ class MainActivity : Activity() {
     private fun canPhase(out: OutputStream, inp: InputStream, o: JSONObject, n: Int) {
         cmd(out, inp, "ATH1", 500); cmd(out, inp, "ATCAF0", 500)
         val m = HashMap<Int, IntArray>()
-        m.putAll(mon(out, inp, 0x300, 0x700, 250, setOf(0x350, 0x3F7)))
+        m.putAll(mon(out, inp, 0x300, 0x700, 350, setOf(0x350, 0x3F7, 0x303, 0x392)))
         m.putAll(mon(out, inp, 0x500, 0x700, 250, setOf(0x563, 0x564, 0x5D7, 0x5DA, 0x5DE)))
         if (n % 2 == 0) { m.putAll(mon(out, inp, 0x211, 0x7FF, 200, setOf(0x211))); m.putAll(mon(out, inp, 0x4F8, 0x7FF, 300, setOf(0x4F8))) }
         if (n % 3 == 0) m.putAll(mon(out, inp, 0x66A, 0x7FF, 500, setOf(0x66A)))
@@ -258,7 +258,7 @@ class MainActivity : Activity() {
         // сырые байты для диагностики (дальний, топливо, круиз) — держим последние, т.к. часть кадров читается не каждый цикл
         m.forEach { (id, d) -> lastRaw[id] = d }
         fun hx(id: Int, vararg bs: Int) = lastRaw[id]?.let { d -> bs.joinToString("") { b -> if (b < d.size) "%02X".format(d[b]) else "--" } } ?: "--"
-        status("CAN ✓ 563:${hx(0x563, 0, 1)} 211:${hx(0x211, 5, 6)} 66A:${hx(0x66A, 0)} 6FB:${hx(0x6FB, 0, 1, 2, 3)} $src др${if (System.currentTimeMillis() - thrAt < 3000) thr.toInt().toString() else "—"}")
+        status("CAN ✓ 563:${hx(0x563, 0, 1)} 211:${hx(0x211, 5, 6)} 66A:${hx(0x66A, 0)} 303:${hx(0x303, 1)} 6FB:${hx(0x6FB, 0, 1, 2, 3)} $src др${if (System.currentTimeMillis() - thrAt < 3000) thr.toInt().toString() else "—"}")
         m[0x5DA]?.let { o.put("temp", it[0] - 40); canTemp = true }
         m[0x5D7]?.let { d -> if (d.size >= 6) { val v = (d[2].toLong() shl 24) or (d[3].toLong() shl 16) or (d[4].toLong() shl 8) or d[5].toLong(); if (v > 0) o.put("odo", v / 1600.0) } }
         m[0x211]?.let { d -> if (d.size >= 6) { o.put("park", d[5] and 0x20 != 0); lowOn = d[5] and 0x08 != 0; o.put("low", lowOn) } }
@@ -266,6 +266,9 @@ class MainActivity : Activity() {
         bit(m, 0x666, 0, 0x04)?.let { o.put("espOff", !it) }
         bit(m, 0x699, 0, 0x10)?.let { o.put("defrost", it) }
         bit(m, 0x699, 6, 0x02)?.let { o.put("ac", it) }
+        // обогрев руля: 303 байт 1 бит 0x08, инвертирован (0 = включён) — Capture Master
+        m[0x303]?.let { d -> if (d.size > 1) o.put("wheelHeat", d[1] and 0x08 == 0) }
+        bit(m, 0x392, 2, 0x02)?.let { o.put("wsHeat", it) }   // обогрев лобового
         m[0x6FB]?.let { val l = it[0] / 2.0; o.put("fuelL", l); o.put("fuel", l / tankL); canFuel = true }
     }
 
